@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MailArch build board</title>
+<meta name="claude:search" content="A clickable prototype of MailArch, a Windows desktop app that backs up email accounts on a schedule, compresses them and lets you browse and export them. Switch between the mail viewer, live backup progress, backup history, accounts and settings screens. Below the prototype is a build checklist with progress by phase, like a project tracker.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a shipped Windows 11 product shown to its owner, calm and exact
+   IDEA the app itself, sitting on a Windows desktop, with its build sheet pinned underneath
+   PICTURE a full working MailArch window (Fluent, Mica) you can click through, tray flyout beside it
+   COLOUR Windows bloom blue desktop field, Mica grey window, accent #0067c0, red only for errors
+   TYPE Segoe UI Variable (Inter fallback) throughout, like Windows
+   LAYOUT desktop band with title top-left and the window full width; checklist band below in one column; phone stacks panes */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16181c);--ink:light-dark(#1b1b1b,#ececec);--mute:light-dark(#5f6368,#a6abb3);--line:light-dark(#e3e3e3,#33363c);--acc:light-dark(#0067c0,#4cc2ff);--accInk:light-dark(#fff,#002338);--win:light-dark(#f3f3f3,#202020);--card:light-dark(#fbfbfb,#2b2b2b);--card2:light-dark(#ffffff,#323232);--sel:light-dark(#e5eef8,#1f3a52);--ok:light-dark(#0f7b0f,#6ccb5f);--warn:light-dark(#9d5d00,#fce100);--bad:light-dark(#c42b1c,#ff99a4);--desk1:light-dark(#9ec9f2,#0a2440);--desk2:light-dark(#2f6fc0,#051427)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI Variable Text","Segoe UI",Inter,system-ui,sans-serif;overflow-x:clip}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.desk{background:radial-gradient(120% 90% at 85% 10%,var(--desk1),var(--desk2));padding:clamp(20px,3.5vw,48px) max(4vw,16px) clamp(28px,4vw,56px)}
+.head{max-width:1240px;margin:0 auto 20px;color:#fff;display:flex;flex-wrap:wrap;gap:8px 32px;align-items:end;justify-content:space-between}
+.head h1{font-size:clamp(30px,4vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:700;font-family:"Segoe UI Variable Display","Segoe UI",Inter,sans-serif}
+.head p{margin:6px 0 0;max-width:60ch;opacity:.92}
+.head .now{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);border-radius:8px;padding:8px 12px;font-size:14px}
+.head .now b{display:block;font-size:15px}
+.stage{max-width:1240px;margin:0 auto;position:relative}
+.win{background:var(--win);border:1px solid rgba(0,0,0,.25);border-radius:8px;box-shadow:0 24px 60px rgba(0,0,10,.35);overflow:hidden;display:grid;grid-template-rows:auto 1fr;height:min(760px,calc(100svh - 40px));min-height:560px}
+.bar{display:flex;align-items:center;gap:10px;height:40px;padding-left:14px;font-size:13px}
+.bar .logo{width:18px;height:18px;border-radius:4px;background:var(--acc);display:grid;place-items:center;color:var(--accInk)}
+.bar .logo svg{width:13px;height:13px}
+.bar .sp{flex:1}
+.bar .wc{display:flex}
+.bar .wc span{width:46px;height:40px;display:grid;place-items:center;color:var(--mute)}
+.body{display:grid;grid-template-columns:64px minmax(0,1fr);min-height:0}
+.rail{display:flex;flex-direction:column;gap:4px;padding:4px 6px}
+.rail button{border:0;background:none;border-radius:6px;padding:8px 2px 6px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--mute);position:relative;min-height:52px}
+.rail button:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.rail button[aria-current=true]{color:var(--ink);background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.rail button[aria-current=true]::before{content:"";position:absolute;left:0;top:16px;bottom:16px;width:3px;border-radius:2px;background:var(--acc)}
+.rail .badge{position:absolute;top:6px;right:12px;width:8px;height:8px;border-radius:50%;background:var(--acc)}
+.rail .push{margin-top:auto}
+.pane{background:var(--card);border-top-left-radius:8px;border-top:1px solid var(--line);border-left:1px solid var(--line);min-height:0;overflow:auto}
+.cmd{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card);z-index:2}
+.search{display:flex;align-items:center;gap:8px;background:var(--card2);border:1px solid var(--line);border-bottom-color:color-mix(in srgb,var(--ink) 35%,var(--line));border-radius:4px;padding:0 10px;height:34px;flex:1 1 220px;max-width:420px;color:var(--mute)}
+.search input{border:0;background:none;font:inherit;font-size:14px;color:var(--ink);width:100%;outline:none}
+.btn{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:4px;border:1px solid var(--line);background:var(--card2);font-size:14px;white-space:nowrap}
+.btn:hover{background:color-mix(in srgb,var(--card2) 85%,var(--ink))}
+.btn.pri{background:var(--acc);color:var(--accInk);border-color:transparent}
+.btn.pri:hover{filter:brightness(1.08)}
+.mail{display:grid;grid-template-columns:210px 330px minmax(0,1fr);height:calc(100% - 55px)}
+.tree{border-right:1px solid var(--line);overflow:auto;padding:8px 6px;font-size:13.5px}
+.acct{font-weight:600;padding:8px 8px 4px;display:flex;justify-content:space-between;gap:6px}
+.acct small{font-weight:400;color:var(--mute);font-size:12px}
+.fold{display:flex;justify-content:space-between;gap:8px;padding:5px 8px 5px 22px;border-radius:4px;cursor:pointer}
+.fold:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.fold.on{background:var(--sel)}
+.fold span:last-child{color:var(--mute);font-variant-numeric:tabular-nums}
+.list{border-right:1px solid var(--line);overflow:auto;display:flex;flex-direction:column}
+.selbar{background:var(--sel);padding:8px 12px;font-size:13px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-bottom:1px solid var(--line)}
+.selbar b{margin-right:auto}
+.selbar button{border:1px solid var(--line);background:var(--card2);border-radius:4px;padding:3px 8px;font-size:12.5px}
+.row{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:4px 8px;padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer;position:relative}
+.row:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}
+.row.on{background:var(--sel)}
+.row.on::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;background:var(--acc);border-radius:2px}
+.row input{margin:3px 0 0;width:16px;height:16px;accent-color:var(--acc)}
+.row .who{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .when{font-size:12px;color:var(--mute);white-space:nowrap;display:flex;gap:4px;align-items:center}
+.row .when svg{width:14px;height:14px}
+.row .sub{grid-column:2/4;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .snip{grid-column:2/4;font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag{display:inline-block;font-size:11.5px;padding:0 6px;border-radius:3px;background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad);margin-right:4px}
+.tag.lab{background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc)}
+.prev{overflow:auto;padding:18px 22px;background:var(--card2)}
+.prev h2{font-size:20px;line-height:1.25;margin:0 0 12px;font-weight:600}
+.meta{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;font-size:13.5px}
+.meta dt{color:var(--mute)}
+.meta dd{margin:0;overflow-wrap:anywhere}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+.acts .btn{height:30px;font-size:13px;padding:0 10px}
+.store{font-size:12.5px;color:var(--mute);margin-bottom:12px}
+.atts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.att{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:6px;padding:6px 8px 6px 10px;font-size:13px;background:var(--card)}
+.att .ext{width:28px;height:32px;border-radius:3px;display:grid;place-items:center;font-size:10px;font-weight:700;color:#fff}
+.att small{display:block;color:var(--mute)}
+.att button{border:0;background:none;color:var(--acc);padding:6px;border-radius:4px}
+.att button:hover{background:var(--sel)}
+.letter{border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#fff;color:#222;font-family:Arial,Helvetica,sans-serif;font-size:14px}
+.letter .lh{padding:16px 20px;color:#fff;font-weight:700;font-size:18px}
+.letter .lb{padding:16px 20px}
+.letter .lb p{margin:0 0 10px}
+.letter table{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0 12px}
+.letter td{border-top:1px solid #e4e4e4;padding:6px 0}
+.letter td:last-child{text-align:right;white-space:nowrap}
+.plain{font-size:14.5px;white-space:pre-wrap;max-width:68ch}
+.scr{padding:18px 22px}
+.scr h2{font-size:22px;line-height:1.2;margin:0 0 4px;font-weight:600}
+.scr .lede{color:var(--mute);margin:0 0 16px;font-size:14px}
+.big{height:10px;border-radius:5px;background:color-mix(in srgb,var(--ink) 10%,transparent);overflow:hidden}
+.big i,.mini i{display:block;height:100%;background:var(--acc);border-radius:inherit;transition:width .6s}
+.mini{height:5px;border-radius:3px;background:color-mix(in srgb,var(--ink) 10%,transparent);overflow:hidden;margin-top:6px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:16px 0}
+.fig{background:var(--card2);border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+.fig b{display:block;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fig span{font-size:12.5px;color:var(--mute)}
+.jobs{display:grid;gap:8px}
+.job{display:grid;grid-template-columns:36px minmax(0,1.3fr) minmax(0,2fr) auto;gap:12px;align-items:center;background:var(--card2);border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+.pv{width:32px;height:32px;border-radius:6px;display:grid;place-items:center;color:#fff;font-weight:700;font-size:13px}
+.job .t{font-weight:600}
+.job small{display:block;color:var(--mute);font-size:12.5px}
+.job .n{font-size:13px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.st{font-size:12.5px;font-weight:600}
+.st.ok{color:var(--ok)}.st.warn{color:var(--warn)}.st.bad{color:var(--bad)}.st.run{color:var(--acc)}
+.log{margin-top:14px;background:light-dark(#1e1e1e,#111);color:#d4d4d4;border-radius:6px;padding:10px 12px;font:12.5px/1.6 Consolas,"Cascadia Mono",ui-monospace,monospace;max-height:150px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.bars{display:grid;gap:5px;font-size:12.5px}
+.bars div{display:grid;grid-template-columns:52px minmax(0,1fr) 64px;gap:8px;align-items:center}
+.bars i{display:block;height:12px;background:var(--acc);border-radius:2px}
+.bars i.e{background:var(--bad)}
+.bars span:last-child{text-align:right;font-variant-numeric:tabular-nums;color:var(--mute)}
+.panel{background:var(--card2);border:1px solid var(--line);border-radius:6px;padding:12px 14px}
+.panel h3{font-size:14px;margin:0 0 10px;font-weight:600}
+.scroll{overflow-x:auto}
+table.t{border-collapse:collapse;width:100%;font-size:13px}
+table.t th{text-align:left;font-weight:600;color:var(--mute);padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+table.t td{padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+table.t td.r,table.t th.r{text-align:right;font-variant-numeric:tabular-nums}
+.provs{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
+.prov{border:1px solid var(--line);background:var(--card);border-radius:6px;padding:10px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;font-size:13px}
+.prov:hover,.prov.on{border-color:var(--acc);background:var(--sel)}
+.prov small{color:var(--mute);font-size:12px;line-height:1.3}
+.set{display:grid;gap:12px;max-width:760px}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;align-items:center;background:var(--card2);border:1px solid var(--line);border-radius:6px;padding:12px 14px}
+.srow b{font-weight:600;font-size:14px}
+.srow small{display:block;color:var(--mute);font-size:13px}
+select,.srow input[type=text]{font:inherit;font-size:14px;height:34px;border:1px solid var(--line);border-radius:4px;background:var(--card);color:var(--ink);padding:0 8px;min-width:180px}
+.tog{width:40px;height:20px;border-radius:10px;border:1px solid var(--mute);background:none;position:relative;padding:0}
+.tog::after{content:"";position:absolute;top:3px;left:3px;width:12px;height:12px;border-radius:50%;background:var(--mute);transition:left .15s}
+.tog[aria-pressed=true]{background:var(--acc);border-color:var(--acc)}
+.tog[aria-pressed=true]::after{left:23px;background:var(--accInk)}
+.foot{max-width:1240px;margin:16px auto 0;display:flex;flex-wrap:wrap-reverse;gap:12px 24px;align-items:end;justify-content:space-between}
+.tray{width:280px;background:var(--win);border:1px solid rgba(0,0,0,.25);border-radius:8px;box-shadow:0 16px 40px rgba(0,0,10,.35);padding:12px 14px;font-size:13px;z-index:3}
+.tray .tt{display:flex;justify-content:space-between;font-weight:600;margin-bottom:6px}
+.tray .row2{display:flex;gap:6px;margin-top:10px}
+.tray .row2 .btn{height:28px;font-size:12.5px;padding:0 8px}
+.note{margin:0;color:#fff;opacity:.85;font-size:13px}
+.plan{max-width:1000px;margin:0 auto}
+.plan h2{font-size:clamp(26px,3vw,34px);line-height:1.1;letter-spacing:-.02em;margin:0 0 6px}
+.plan .lede{color:var(--mute);margin:0 0 18px;max-width:70ch}
+.overall{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px;align-items:center;margin-bottom:26px}
+.overall b{font-size:40px;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.overall .big{height:14px;border-radius:7px}
+.overall span{grid-column:2;color:var(--mute);font-size:14px}
+.phase{border-top:1px solid var(--line);padding:16px 0}
+.ph{display:grid;grid-template-columns:minmax(0,1fr) 160px auto;gap:14px;align-items:center}
+.ph h3{margin:0;font-size:18px;font-weight:600}
+.ph .cnt{font-size:13px;color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+.tasks{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 28px}
+.tasks li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:8px;font-size:14.5px;padding:3px 0}
+.tasks li small{grid-column:2;color:var(--mute);font-size:13px;margin-top:-2px}
+.tasks li.done{color:var(--mute)}
+.dot{width:16px;height:16px;border-radius:50%;border:1.6px solid var(--mute);margin-top:3px;display:grid;place-items:center}
+li.done .dot{background:var(--ok);border-color:var(--ok)}
+li.done .dot::after{content:"";width:7px;height:4px;border:2px solid #fff;border-top:0;border-right:0;transform:translateY(-1px) rotate(-45deg)}
+li.doing .dot{border-color:var(--acc);background:conic-gradient(var(--acc) 0 50%,transparent 0)}
+.decide{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:0 0 28px}
+.decide div{border:1px solid var(--line);border-radius:6px;padding:10px 12px;font-size:14px}
+.decide b{display:block;font-size:13px;color:var(--mute);font-weight:500}
+.pipe{display:flex;flex-wrap:wrap;gap:0;margin:0 0 28px;font-size:13.5px}
+.pipe div{flex:1 1 170px;padding:12px 18px 12px 14px;background:var(--sel);clip-path:polygon(0 0,calc(100% - 12px) 0,100% 50%,calc(100% - 12px) 100%,0 100%,12px 50%);margin-right:-6px}
+.pipe div:first-child{clip-path:polygon(0 0,calc(100% - 12px) 0,100% 50%,calc(100% - 12px) 100%,0 100%)}
+.pipe b{display:block;font-size:14px}
+.pipe span{color:var(--mute)}
+@media(max-width:1000px){.mail{grid-template-columns:180px minmax(0,1fr)}.prev{display:none}.mail.reading{grid-template-columns:minmax(0,1fr)}.mail.reading .tree,.mail.reading .list{display:none}.mail.reading .prev{display:block}.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:720px){.tasks{grid-template-columns:minmax(0,1fr)}.ph{grid-template-columns:minmax(0,1fr) auto}.ph .big{grid-column:1/3;grid-row:2}.job{grid-template-columns:36px minmax(0,1fr) auto}.job .pw{grid-column:1/4}}
+@media(max-width:600px){.body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}.rail{flex-direction:row;order:2;justify-content:space-around;border-top:1px solid var(--line)}.rail .push{margin:0}.rail button[aria-current=true]::before{left:30%;right:30%;top:auto;bottom:0;width:auto;height:3px}.pane{border-radius:0;border-left:0}.mail{grid-template-columns:minmax(0,1fr)}.tree{display:none}.bar .wc span{width:36px}.win{height:min(720px,calc(100svh - 24px))}.scr,.prev{padding:14px}.srow{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.big i,.mini i,.tog::after{transition:none}}
+</style>
+</head>
+<body>
+<section class="desk">
+  <div class="head">
+    <div>
+      <h1>MailArch</h1>
+      <p>A clickable design of every screen in the Windows app, followed by the build checklist I update as each part is finished.</p>
+    </div>
+    <div class="now" id="now"></div>
+  </div>
+  <div class="stage">
+    <div class="win" role="application" aria-label="MailArch window prototype">
+      <div class="bar">
+        <span class="logo"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 8l9 6 9-6"/></svg></span>
+        <span>MailArch</span><span class="sp"></span>
+        <span class="wc" aria-hidden="true"><span>&#8212;</span><span>&#9633;</span><span>&#10005;</span></span>
+      </div>
+      <div class="body">
+        <nav class="rail" id="rail"></nav>
+        <main class="pane" id="pane"></main>
+      </div>
+    </div>
+  </div>
+  <div class="foot">
+  <p class="note">Every account, email, number and log line in the prototype is sample data.</p>
+  <aside class="tray" aria-label="Tray flyout">
+      <div class="tt"><span>MailArch</span><span class="st run" id="trayPct">Backing up</span></div>
+      <div id="trayTxt">Work Outlook: Archive</div>
+      <div class="mini"><i id="trayBar" style="width:60%"></i></div>
+      <div class="row2"><button class="btn">Open</button><button class="btn">Pause</button><button class="btn">Back up now</button></div>
+  </aside>
+  </div>
+</section>
+
+<section style="padding:clamp(28px,4vw,56px) max(4vw,16px)">
+  <div class="plan">
+    <h2>Build checklist</h2>
+    <p class="lede">A native WPF app that runs in the system tray. It stores every message exactly as the server sent it, compressed with zstd, alongside a SQLite search index.</p>
+    <div class="overall" id="overall"></div>
+    <div class="decide">
+      <div><b>App</b>Native WPF on .NET 8, single .exe, tray icon</div>
+      <div><b>Sign-in</b>OAuth for Gmail and Microsoft, plus app passwords</div>
+      <div><b>Deleted on server</b>Kept forever, marked in the viewer</div>
+      <div><b>Secrets</b>Locked to your Windows account (DPAPI)</div>
+    </div>
+    <div class="pipe">
+      <div><b>Providers</b><span>IMAP, POP3, Gmail, Microsoft, Bridge</span></div>
+      <div><b>Sync engine</b><span>Incremental, parallel, resumable</span></div>
+      <div><b>Store</b><span>zstd + dictionary, dedup packs</span></div>
+      <div><b>Index</b><span>SQLite with full-text search</span></div>
+      <div><b>Viewer</b><span>Preview, export one or many</span></div>
+    </div>
+    <div id="phases"></div>
+  </div>
+</section>
+
+<script>
+{
+const NOW={title:"Designs ready",detail:"Next: solution scaffold and storage engine"};
+const PHASES=[
+ ["Plan and design",[
+  ["done","Settle app style, sign-in, deletion and secret handling"],
+  ["done","Design the five screens and tray flyout"],
+  ["done","Choose storage format and sync architecture"]]],
+ ["Foundation",[
+  ["todo","Solution layout: Core, Sync, App, Tests projects"],
+  ["todo","Install .NET SDK and build for Windows from CI"],
+  ["todo","SQLite schema: accounts, folders, messages, runs"],
+  ["todo","Full-text search index (FTS5) over headers and body"]]],
+ ["Storage and compression",[
+  ["todo","Pack files with zstd, level 19 for archive"],
+  ["todo","Trained compression dictionary per account","Small emails compress 2 to 3 times better"],
+  ["todo","Dedup identical messages across folders and labels"],
+  ["todo","Dedup identical attachments, byte-exact rebuild"],
+  ["todo","Crash-safe writes and integrity check"]]],
+ ["Mail providers",[
+  ["todo","IMAP engine on MailKit: UID, UIDVALIDITY, CONDSTORE"],
+  ["todo","POP3 with UIDL tracking"],
+  ["todo","Gmail: labels, All Mail, Spam, Trash via X-GM extensions"],
+  ["todo","Google OAuth sign-in (your own client ID)"],
+  ["todo","Microsoft OAuth for Outlook.com and Office 365"],
+  ["todo","App password sign-in for every provider"],
+  ["todo","Presets: Yahoo, iCloud, AOL, Zoho, GMX, Fastmail, Yandex, Mail.com"],
+  ["todo","Proton through Proton Mail Bridge"],
+  ["todo","Drafts, Spam, Trash and every custom folder"],
+  ["todo","Flags, read state, size and server dates kept"],
+  ["todo","Mark messages deleted on server, never remove"]]],
+ ["Scheduler and tray",[
+  ["todo","Schedule: every N hours, daily time, on startup"],
+  ["todo","Parallel accounts with limits and retry backoff"],
+  ["todo","Pause, resume and cancel a running backup"],
+  ["todo","Tray icon, flyout and Windows notifications"],
+  ["todo","Start with Windows, single instance"]]],
+ ["Viewer",[
+  ["todo","Folder tree and virtualized list for 100k+ messages"],
+  ["todo","Search box with filters: from, date, has attachment"],
+  ["todo","HTML preview in WebView2, remote images blocked"],
+  ["todo","Attachments: open, save one, save all"],
+  ["todo","Bulk export: EML files, MBOX, ZIP, attachments only"],
+  ["todo","Show headers and original source"]]],
+ ["Progress, history and settings",[
+  ["todo","Live progress per account and folder"],
+  ["todo","Backup history with details and errors"],
+  ["todo","Add account wizard with provider picker"],
+  ["todo","Settings: schedule, archive folder, compression level"],
+  ["todo","Passwords and tokens protected with DPAPI"]]],
+ ["Ship",[
+  ["todo","Tests against a local IMAP and POP3 test server"],
+  ["todo","GitHub Actions build of the Windows .exe"],
+  ["todo","Installer and portable zip"],
+  ["todo","README with OAuth and Bridge setup guides"]]]
+];
+const ic={
+ mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+ sync:'<path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3"/><path d="M18.5 3v4h-4M5.5 21v-4h4"/>',
+ hist:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+ acct:'<circle cx="12" cy="8" r="3.8"/><path d="M4.5 20c1-4 4-6 7.5-6s6.5 2 7.5 6"/>',
+ gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+ clip:'<path d="M8.5 12.5l6-6a3 3 0 0 1 4.2 4.2l-8 8a5 5 0 0 1-7-7l7-7"/>',
+ dl:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+ srch:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+ play:'<path d="M7 5l12 7-12 7z"/>',
+ pause:'<path d="M8 5v14M16 5v14"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',
+ back:'<path d="M15 5l-7 7 7 7"/>'
+};
+const I=(n)=>'<svg class="i" viewBox="0 0 24 24">'+ic[n]+'</svg>';
+const PROV={gm:["G","#d93025","Gmail"],ol:["O","#0f6cbd","Outlook"],ya:["Y","#6001d2","Yahoo"],pm:["P","#6d4aff","Proton"],ic:["i","#3d3d3d","iCloud"]};
+const FOLD=[
+ ["Personal Gmail","gm",[["Inbox","12,408"],["Sent","3,117"],["Drafts","42"],["Spam","388"],["Trash","1,206"],["Receipts","904"],["Travel","216"]]],
+ ["Work Outlook","ol",[["Inbox","8,902"],["Sent Items","4,551"],["Archive","9,840"],["Junk Email","73"]]],
+ ["Yahoo","ya",[["Inbox","5,330"],["Bulk","610"]]],
+ ["Proton (Bridge)","pm",[["Inbox","1,872"]]]
+];
+const MSGS=[
+ {who:"Nordwind Air",to:"me",sub:"Your booking is confirmed: Oslo, 18 to 22 Dec",snip:"Booking reference K7Q2LM. Check-in opens 24 hours before departure.",when:"Thu 14:02",att:[["PDF","#c42b1c","E-ticket K7Q2LM.pdf","182 KB"],["ICS","#0f6cbd","Itinerary.ics","3 KB"]],lab:["Travel"],kind:"air",size:"214 KB",comp:"61 KB"},
+ {who:"Marta Lind",to:"me",sub:"Photos from the weekend",snip:"Here are the ones from the lake. The last two are my favourites.",when:"Wed 19:47",att:[["JPG","#0f7b0f","lake-01.jpg","3.1 MB"],["JPG","#0f7b0f","lake-02.jpg","2.8 MB"],["JPG","#0f7b0f","lake-03.jpg","3.4 MB"]],lab:[],kind:"plain",body:"Hi!\n\nHere are the ones from the lake. The last two are my favourites, the light was unreal around six.\n\nAre we still on for Sunday?\n\nMarta",size:"9.3 MB",comp:"9.2 MB"},
+ {who:"City Power & Water",to:"me",sub:"Your November statement is ready",snip:"Amount due 84.20, payable by 15 December.",when:"Tue 08:15",att:[["PDF","#c42b1c","Statement-Nov-2026.pdf","96 KB"]],lab:["Receipts"],kind:"plain",body:"Your November statement is ready.\n\nAmount due: 84.20\nDue date: 15 December 2026\nAccount: 4410 2291 07\n\nThe statement is attached as a PDF.",size:"121 KB",comp:"88 KB"},
+ {who:"Jonas Berg",to:"me",sub:"Re: Garage key",snip:"No rush, I can drop it off on Friday after work.",when:"Mon 21:30",att:[],lab:[],kind:"plain",body:"No rush, I can drop it off on Friday after work.\n\n> On Mon, you wrote:\n> Do you still have the spare garage key?",size:"6 KB",comp:"1.4 KB"},
+ {who:"Deals Daily",to:"me",sub:"Last chance: 70% off everything",snip:"Unsubscribe at any time.",when:"Mon 06:00",att:[],lab:["Spam"],kind:"plain",body:"Huge savings end tonight.",size:"48 KB",comp:"7 KB",del:true},
+ {who:"Code Review Bot",to:"me",sub:"Weekly summary: 12 pull requests merged",snip:"Your team merged 12 pull requests and closed 7 issues.",when:"Sun 10:00",att:[],lab:[],kind:"plain",body:"Your team merged 12 pull requests and closed 7 issues this week.",size:"31 KB",comp:"5 KB"},
+ {who:"Anna Holm",to:"me",sub:"Draft: speech for Saturday",snip:"First half is done, still unsure about the ending.",when:"Sat 23:12",att:[["DOCX","#185abd","speech-v3.docx","41 KB"]],lab:["Drafts"],kind:"plain",body:"First half is done, still unsure about the ending.",size:"58 KB",comp:"39 KB"}
+];
+const JOBS=[
+ {p:"gm",t:"Personal Gmail",s:"Done",c:"ok",f:"All 7 folders",pct:100,n:"+184 new",d:"2m 11s"},
+ {p:"ol",t:"Work Outlook",s:"Backing up",c:"run",f:"Archive",pct:63,n:"6,210 / 9,840",d:"412 msg/min"},
+ {p:"ya",t:"Yahoo",s:"Queued",c:"",f:"Waiting for a free slot",pct:0,n:"",d:""},
+ {p:"pm",t:"Proton (Bridge)",s:"Bridge not running",c:"warn",f:"Will retry in 10 min",pct:0,n:"",d:""},
+ {p:"ic",t:"iCloud",s:"Done",c:"ok",f:"All 5 folders",pct:100,n:"+12 new",d:"18s"}
+];
+const RUNS=[
+ ["Today 12:00","Scheduled","4m 50s","1,204","0","38 MB","Running"],
+ ["Today 06:00","Scheduled","3m 02s","231","0","9.1 MB","Done"],
+ ["Today 00:00","Scheduled","2m 41s","88","1","3.4 MB","Warning"],
+ ["Yesterday 18:00","Scheduled","3m 15s","307","0","12 MB","Done"],
+ ["Yesterday 14:21","Manual","1m 04s","19","0","0.6 MB","Done"],
+ ["Yesterday 12:00","Scheduled","0m 12s","0","5","0 MB","Failed"],
+ ["Yesterday 06:00","Scheduled","2m 58s","264","0","10 MB","Done"],
+ ["3 Dec 00:00","Scheduled","41m 07s","38,512","0","1.1 GB","Done"]
+];
+const DAYS=[["1 Dec",212],["2 Dec",348],["3 Dec",501],["4 Dec",296],["5 Dec",188],["6 Dec",410],["7 Dec",1523]];
+const PRESETS=[["Gmail","OAuth or app password"],["Outlook.com","Microsoft sign-in"],["Office 365","Microsoft sign-in"],["Yahoo","App password"],["iCloud","App password"],["Proton","Through Proton Mail Bridge"],["AOL","App password"],["Zoho","IMAP"],["Fastmail","App password"],["GMX","IMAP"],["Yandex","App password"],["Mail.com","IMAP"],["Other IMAP","Any server"],["POP3","Inbox only servers"]];
+const NAV=[["mail","Mail","mail"],["backup","Backups","sync"],["history","History","hist"],["accounts","Accounts","acct"],["settings","Settings","gear"]];
+let cur="mail",selMsg=0,checked=new Set([0,2]),selFold="Personal Gmail/Inbox",reading=false;
+try{cur=localStorage.getItem("ma-tab")||"mail"}catch(e){}
+if(!NAV.some(n=>n[0]===cur))cur="mail";
+const pane=document.getElementById("pane"),rail=document.getElementById("rail");
+const pv=(k)=>'<span class="pv" style="background:'+PROV[k][1]+'">'+PROV[k][0]+'</span>';
+function navHtml(){return NAV.map((n,i)=>'<button data-tab="'+n[0]+'" aria-current="'+(cur===n[0])+'"'+(i===4?' class="push"':'')+'>'+I(n[2])+'<span>'+n[1]+'</span>'+(n[0]==="backup"?'<i class="badge"></i>':'')+'</button>').join("")}
+function preview(m){
+ const att=m.att.length?'<div class="atts">'+m.att.map(a=>'<div class="att"><span class="ext" style="background:'+a[1]+'">'+a[0]+'</span><span>'+a[2]+'<small>'+a[3]+'</small></span><button aria-label="Save '+a[2]+'">'+I("dl")+'</button></div>').join("")+'</div>':'';
+ const body=m.kind==="air"?'<div class="letter"><div class="lh" style="background:#0b5cad">Nordwind Air</div><div class="lb"><p>Hello, your trip is booked.</p><table><tr><td>Booking reference</td><td><b>K7Q2LM</b></td></tr><tr><td>Out: Fri 18 Dec, NW 412</td><td>07:40 to 09:55</td></tr><tr><td>Back: Tue 22 Dec, NW 419</td><td>18:20 to 20:30</td></tr><tr><td>Passengers</td><td>1 adult</td></tr><tr><td>Total paid</td><td><b>312.00</b></td></tr></table><p>Online check-in opens 24 hours before departure. Your e-ticket is attached.</p></div></div>':'<div class="plain">'+m.body+'</div>';
+ return (reading?'<button class="btn" data-back style="margin-bottom:12px">'+I("back")+'Back</button>':'')+
+ '<h2>'+m.sub+'</h2><dl class="meta"><dt>From</dt><dd>'+m.who+'</dd><dt>To</dt><dd>me@example.com</dd><dt>Date</dt><dd>'+m.when+', December 2026</dd><dt>Folder</dt><dd>'+selFold.replace("/"," / ")+(m.lab.map(l=>' <span class="tag lab">'+l+'</span>').join(""))+(m.del?' <span class="tag">Deleted on server</span>':'')+'</dd></dl>'+
+ '<div class="acts"><button class="btn">'+I("dl")+'Save .eml</button><button class="btn">Save as PDF</button>'+(m.att.length>1?'<button class="btn">'+I("clip")+'Save all attachments</button>':'')+'<button class="btn">Headers</button><button class="btn">Source</button></div>'+
+ '<div class="store">Archived 7 Dec 2026, 12:03. '+m.size+' original, '+m.comp+' on disk.</div>'+att+body;
+}
+function mailHtml(){
+ const tree=FOLD.map(a=>'<div class="acct"><span>'+a[0]+'</span></div>'+a[2].map(f=>{const id=a[0]+"/"+f[0];return '<div class="fold'+(id===selFold?' on':'')+'" data-fold="'+id+'" tabindex="0"><span>'+f[0]+'</span><span>'+f[1]+'</span></div>'}).join("")).join("");
+ const sel=checked.size?'<div class="selbar"><b>'+checked.size+' selected</b><button>Export ZIP</button><button>Export MBOX</button><button>Save as .eml files</button><button>Attachments only</button></div>':'';
+ const rows=MSGS.map((m,i)=>'<div class="row'+(i===selMsg?' on':'')+'" data-msg="'+i+'"><input type="checkbox" data-chk="'+i+'" aria-label="Select message from '+m.who+'"'+(checked.has(i)?' checked':'')+'><span class="who">'+m.who+'</span><span class="when">'+(m.att.length?I("clip"):'')+m.when+'</span><span class="sub">'+(m.del?'<span class="tag">Deleted on server</span>':'')+m.sub+'</span><span class="snip">'+m.snip+'</span></div>').join("");
+ return '<div class="cmd"><label class="search">'+I("srch")+'<input id="q" placeholder="Search all mail: from:marta has:attachment" aria-label="Search"></label><button class="btn">Filters</button><span style="flex:1"></span><button class="btn">Select all</button><button class="btn pri">'+I("dl")+'Export</button></div><div class="mail'+(reading?' reading':'')+'"><div class="tree">'+tree+'</div><div class="list">'+sel+rows+'</div><div class="prev">'+preview(MSGS[selMsg])+'</div></div>';
+}
+function backupHtml(){
+ const done=JOBS.reduce((s,j)=>s+j.pct,0)/JOBS.length;
+ return '<div class="scr"><div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:start"><div><h2>Backup running</h2><p class="lede">Started 12:00 by schedule. Next scheduled run at 18:00.</p></div><div style="display:flex;gap:8px"><button class="btn">'+I("pause")+'Pause</button><button class="btn">Cancel</button></div></div>'+
+ '<div class="big"><i id="allBar" style="width:'+done+'%"></i></div>'+
+ '<div class="figs"><div class="fig"><b id="fMsgs">6,406</b><span>messages saved this run</span></div><div class="fig"><b>38 MB</b><span>downloaded</span></div><div class="fig"><b>9.6 MB</b><span>written after compression</span></div><div class="fig"><b>2 of 5</b><span>accounts finished</span></div></div>'+
+ '<div class="jobs">'+JOBS.map((j,i)=>'<div class="job">'+pv(j.p)+'<div><span class="t">'+j.t+'</span><small><span class="st '+j.c+'">'+j.s+'</span></small></div><div class="pw"><small>'+j.f+'</small><div class="mini"><i'+(i===1?' id="olBar"':'')+' style="width:'+j.pct+'%;'+(j.c==="ok"?'background:var(--ok)':'')+'"></i></div></div><div class="n"><span'+(i===1?' id="olN"':'')+'>'+j.n+'</span><small>'+j.d+'</small></div></div>').join("")+'</div>'+
+ '<div class="log" id="log">12:00:01  Run started (scheduled)\n12:00:02  Personal Gmail: connected, 7 folders, CONDSTORE on\n12:02:13  Personal Gmail: 184 new, 3 flag changes, 1 deleted on server (kept)\n12:00:02  iCloud: connected, 5 folders\n12:00:20  iCloud: 12 new\n12:02:14  Work Outlook: Inbox up to date, starting Archive\n12:02:15  Proton (Bridge): 127.0.0.1:1143 refused, retry at 12:12\n</div></div>';
+}
+function historyHtml(){
+ const mx=Math.max(...DAYS.map(d=>d[1]));
+ return '<div class="scr"><h2>Your archive is 3.1 GB, a quarter of its original size</h2><p class="lede">214,882 messages from 5 accounts. Last complete backup today at 06:00.</p>'+
+ '<div class="figs"><div class="fig"><b>3.1 GB</b><span>on disk</span></div><div class="fig"><b>11.8 GB</b><span>original size</span></div><div class="fig"><b>3.8&times;</b><span>compression</span></div><div class="fig"><b>21,604</b><span>duplicates stored once</span></div></div>'+
+ '<div class="two"><div class="panel"><h3>New messages per day</h3><div class="bars">'+DAYS.map(d=>'<div><span>'+d[0]+'</span><i style="width:'+(d[1]/mx*100)+'%"></i><span>'+d[1].toLocaleString("en")+'</span></div>').join("")+'</div></div>'+
+ '<div class="panel"><h3>Storage by account</h3><div class="bars">'+[["Gmail",1.42],["Outlook",0.98],["Yahoo",0.41],["Proton",0.18],["iCloud",0.11]].map(a=>'<div><span>'+a[0]+'</span><i style="width:'+(a[1]/1.42*100)+'%"></i><span>'+a[1]+' GB</span></div>').join("")+'</div></div></div>'+
+ '<div class="panel" style="margin-top:16px"><h3>Recent runs</h3><div class="scroll"><table class="t"><thead><tr><th>Started</th><th>Trigger</th><th class="r">Duration</th><th class="r">New</th><th class="r">Errors</th><th class="r">Added</th><th>Status</th></tr></thead><tbody>'+
+ RUNS.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td><td class="r">'+r[2]+'</td><td class="r">'+r[3]+'</td><td class="r">'+r[4]+'</td><td class="r">'+r[5]+'</td><td><span class="st '+({Done:"ok",Warning:"warn",Failed:"bad",Running:"run"})[r[6]]+'">'+r[6]+'</span></td></tr>').join("")+'</tbody></table></div></div></div>';
+}
+function accountsHtml(){
+ const acc=[["gm","Personal Gmail","you@gmail.com","Google sign-in","7 folders, 18,281 messages"],["ol","Work Outlook","you@company.com","Microsoft sign-in","4 folders, 23,366 messages"],["ya","Yahoo","you@yahoo.com","App password","2 folders, 5,940 messages"],["pm","Proton (Bridge)","you@proton.me","Bridge on 127.0.0.1:1143","1 folder, 1,872 messages"],["ic","iCloud","you@icloud.com","App password","5 folders, 2,104 messages"]];
+ return '<div class="scr"><div class="two"><div><h2>Accounts</h2><p class="lede">Each account is backed up in full: every folder, Spam, Drafts, Trash and all attachments.</p><div class="jobs">'+acc.map(a=>'<div class="job" style="grid-template-columns:36px minmax(0,1fr) auto">'+pv(a[0])+'<div><span class="t">'+a[1]+'</span><small>'+a[2]+'. '+a[3]+'</small><small>'+a[4]+'</small></div><button class="tog" aria-pressed="true" aria-label="Back up '+a[1]+'"></button></div>').join("")+'</div></div>'+
+ '<div class="panel"><h3>Add an account</h3><div class="provs">'+PRESETS.map((p,i)=>'<button class="prov'+(i===0?' on':'')+'">'+'<b>'+p[0]+'</b><small>'+p[1]+'</small></button>').join("")+'</div><p style="font-size:13px;color:var(--mute);margin:12px 0 0">Server settings fill in automatically. Gmail and Microsoft open a sign-in window; others ask for an app password.</p><div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn pri">'+I("plus")+'Continue with Gmail</button></div></div></div></div>';
+}
+function settingsHtml(){
+ const s=[["Backup schedule","How often every account is checked",'<select id="s-sched"><option>Every 6 hours</option><option>Every hour</option><option>Every 3 hours</option><option>Daily at 02:30</option><option>Only when I click</option></select>'],
+ ["Archive folder","Where the compressed archive lives",'<input type="text" id="s-dir" value="D:\\MailArch">'],
+ ["Compression","Maximum: about 3.8 times smaller, slower first backup",'<select id="s-comp"><option>Maximum</option><option>Balanced</option><option>Fast</option></select>'],
+ ["Accounts at once","More is faster but some providers throttle",'<select id="s-par"><option>3</option><option>1</option><option>2</option><option>5</option></select>'],
+ ["Deleted on server","Messages removed from the server are kept and marked",'<button class="tog" aria-pressed="true" aria-label="Keep deleted messages" disabled></button>'],
+ ["Back up when Windows starts","Catch up if the PC was off at the scheduled time",'<button class="tog" aria-pressed="true" aria-label="Back up on startup"></button>'],
+ ["Start with Windows","Runs quietly in the tray",'<button class="tog" aria-pressed="true" aria-label="Start with Windows"></button>'],
+ ["Notify me","Only on errors, or after every backup",'<select id="s-note"><option>Only on errors</option><option>After every backup</option><option>Never</option></select>'],
+ ["Passwords and tokens","Encrypted to your Windows account with DPAPI",'<button class="btn">Verify archive</button>']];
+ return '<div class="scr"><h2>Settings</h2><p class="lede">Changes save as you make them.</p><div class="set">'+s.map(r=>'<div class="srow"><div><b>'+r[0]+'</b><small>'+r[1]+'</small></div>'+r[2]+'</div>').join("")+'</div></div>';
+}
+const SCR={mail:mailHtml,backup:backupHtml,history:historyHtml,accounts:accountsHtml,settings:settingsHtml};
+function render(){rail.innerHTML=navHtml();pane.innerHTML=SCR[cur]();pane.scrollTop=0}
+rail.addEventListener("click",e=>{const b=e.target.closest("[data-tab]");if(!b)return;cur=b.dataset.tab;reading=false;try{localStorage.setItem("ma-tab",cur)}catch(x){}render()});
+pane.addEventListener("click",e=>{
+ const c=e.target.closest("[data-chk]");
+ if(c){const i=+c.dataset.chk;c.checked?checked.add(i):checked.delete(i);render();return}
+ if(e.target.closest("[data-back]")){reading=false;render();return}
+ const r=e.target.closest("[data-msg]");
+ if(r){selMsg=+r.dataset.msg;reading=window.innerWidth<=1000;render();return}
+ const f=e.target.closest("[data-fold]");
+ if(f){selFold=f.dataset.fold;render();return}
+ const t=e.target.closest(".tog");
+ if(t&&!t.disabled){t.setAttribute("aria-pressed",t.getAttribute("aria-pressed")!=="true");return}
+ const p=e.target.closest(".prov");
+ if(p){pane.querySelectorAll(".prov").forEach(x=>x.classList.remove("on"));p.classList.add("on");const pri=pane.querySelector(".panel .btn.pri");if(pri)pri.lastChild.textContent="Continue with "+p.querySelector("b").textContent}
+});
+pane.addEventListener("keydown",e=>{if(e.key==="Enter"){const f=e.target.closest("[data-fold]");if(f){selFold=f.dataset.fold;render()}}});
+render();
+const n=document.getElementById("now");n.innerHTML="<b></b><span></span>";n.firstChild.textContent=NOW.title;n.lastChild.textContent=NOW.detail;
+const all=PHASES.flatMap(p=>p[1]),dn=all.filter(t=>t[0]==="done").length;
+document.getElementById("overall").innerHTML='<b>'+Math.round(dn/all.length*100)+'%</b><div class="big"><i style="width:'+(dn/all.length*100)+'%"></i></div><span>'+dn+' of '+all.length+' tasks done</span>';
+document.getElementById("phases").innerHTML=PHASES.map(p=>{const d=p[1].filter(t=>t[0]==="done").length;return '<div class="phase"><div class="ph"><h3>'+p[0]+'</h3><div class="big"><i style="width:'+(d/p[1].length*100)+'%"></i></div><span class="cnt">'+d+' of '+p[1].length+'</span></div><ul class="tasks">'+p[1].map(t=>'<li class="'+t[0]+'"><span class="dot"></span><span>'+t[1]+'</span>'+(t[2]?'<small>'+t[2]+'</small>':'')+'</li>').join("")+'</ul></div>'}).join("");
+let ol=63;
+const still=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+if(!still){const tick=setInterval(()=>{ol=Math.min(100,ol+0.4);const pct=Math.round(ol);const tb=document.getElementById("trayBar");tb.style.width=ol+"%";document.getElementById("trayPct").textContent="Backing up "+pct+"%";const b=document.getElementById("olBar");if(b){b.style.width=ol+"%";document.getElementById("olN").textContent=Math.round(9840*ol/100).toLocaleString("en")+" / 9,840";document.getElementById("allBar").style.width=((200+ol)/5)+"%"}if(ol>=100)clearInterval(tick)},900)}
+else document.getElementById("trayPct").textContent="Backing up 63%";
+}
+</script>
+</body>
+</html>
