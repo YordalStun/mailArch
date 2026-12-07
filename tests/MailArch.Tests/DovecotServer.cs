@@ -22,6 +22,8 @@ public sealed class DovecotServer : IDisposable
     public int ImapPort { get; }
     public int Pop3Port { get; }
     public bool Available { get; }
+    /// <summary>Why the server is not available, for the skip message.</summary>
+    public string Reason { get; } = "Dovecot is not installed";
     public string Dir { get; }
 
     public DovecotServer()
@@ -101,6 +103,7 @@ public sealed class DovecotServer : IDisposable
             File.SetUnixFileMode(Path.Combine(Dir, d), (UnixFileMode)Convert.ToInt32("777", 8));
 
         using var proc = Process.Start(new ProcessStartInfo(exe, $"-c {Dir}/dovecot.conf") { RedirectStandardError = true })!;
+        var stderr = proc.StandardError.ReadToEndAsync();
         proc.WaitForExit(10_000);
         for (var i = 0; i < 50 && !Available; i++)
         {
@@ -111,6 +114,21 @@ public sealed class DovecotServer : IDisposable
             }
             catch (SocketException) { Thread.Sleep(100); }
         }
+        if (!Available)
+        {
+            var log = File.Exists(Path.Combine(Dir, "dovecot.log")) ? File.ReadAllText(Path.Combine(Dir, "dovecot.log")) : "";
+            Reason = $"Dovecot did not start (exit {(proc.HasExited ? proc.ExitCode : -1)}): " +
+                     (stderr.IsCompleted ? stderr.Result : "") + log;
+        }
+    }
+
+    /// <summary>Skips the test when Dovecot cannot run, or fails it when MAILARCH_REQUIRE_DOVECOT is set (CI).</summary>
+    public void Require()
+    {
+        if (Available) return;
+        if (Environment.GetEnvironmentVariable("MAILARCH_REQUIRE_DOVECOT") == "1")
+            throw new InvalidOperationException(Reason);
+        Skip.If(true, Reason);
     }
 
     public async Task<ImapClient> ConnectAsync(string user)

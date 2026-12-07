@@ -56,7 +56,7 @@ public sealed class SyncTests : IDisposable
     [SkippableFact]
     public async Task Imap_backs_up_every_folder_exactly_and_then_incrementally()
     {
-        Skip.IfNot(_server.Available, "Dovecot is not installed");
+        _server.Require();
         var user = _server.NewUser();
         await _server.AppendAsync(user, "INBOX",
             (TestMail.Simple("marta@example.com", "Photos", "From the lake"), MessageFlags.Seen),
@@ -128,7 +128,7 @@ public sealed class SyncTests : IDisposable
     [SkippableFact]
     public async Task Copy_in_another_folder_is_linked_not_downloaded()
     {
-        Skip.IfNot(_server.Available, "Dovecot is not installed");
+        _server.Require();
         var user = _server.NewUser();
         var big = TestMail.WithAttachment("Big report", TestMail.Noise(300_000, 12), "report.pdf");
         await _server.AppendAsync(user, "INBOX", (big, MessageFlags.Seen));
@@ -152,7 +152,7 @@ public sealed class SyncTests : IDisposable
     [SkippableFact]
     public async Task Pop3_backs_up_inbox_by_uidl()
     {
-        Skip.IfNot(_server.Available, "Dovecot is not installed");
+        _server.Require();
         var user = _server.NewUser();
         await _server.AppendAsync(user, "INBOX",
             (TestMail.Simple("a@example.com", "One", "1"), MessageFlags.None),
@@ -178,7 +178,7 @@ public sealed class SyncTests : IDisposable
     [SkippableFact]
     public async Task Wrong_password_fails_without_retrying()
     {
-        Skip.IfNot(_server.Available, "Dovecot is not installed");
+        _server.Require();
         AddAccount(_server.NewUser(), password: "wrong");
         var run = await _engine.RunAsync(RunTrigger.Manual);
         Assert.Equal(RunStatus.Failed, run.Status);

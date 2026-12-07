@@ -22,9 +22,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y dovecot-imapd dovecot-pop3d
           sudo systemctl stop dovecot || true
+          # Ubuntu's AppArmor profile keeps Dovecot out of the temp folder the tests use.
+          sudo ln -sf /etc/apparmor.d/usr.sbin.dovecot /etc/apparmor.d/disable/ || true
+          sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.dovecot || true
       - name: Test
         # Dovecot has to start as root to drop to its own users.
-        run: sudo -E env "PATH=$PATH" dotnet test tests/MailArch.Tests -c Release --logger "console;verbosity=normal"
+        run: sudo -E env "PATH=$PATH" MAILARCH_REQUIRE_DOVECOT=1 dotnet test tests/MailArch.Tests -c Release --logger "console;verbosity=normal"
 
   build-windows:
     runs-on: windows-latest
