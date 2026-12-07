@@ -1,0 +1,80 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace MailArch.Core;
+
+public enum ScheduleKind { EveryHours = 0, DailyAt = 1, Manual = 2 }
+
+public enum NotifyMode { ErrorsOnly = 0, Always = 1, Never = 2 }
+
+public sealed class AppSettings
+{
+    public string ArchivePath { get; set; } = DefaultArchivePath();
+    public ScheduleKind Schedule { get; set; } = ScheduleKind.EveryHours;
+    public int EveryHours { get; set; } = 6;
+    /// <summary>Local time of day for <see cref="ScheduleKind.DailyAt"/>, "HH:mm".</summary>
+    public string DailyAt { get; set; } = "02:30";
+    public bool RunOnStartup { get; set; } = true;
+    public bool StartWithWindows { get; set; } = true;
+    public CompressionLevel Compression { get; set; } = CompressionLevel.Maximum;
+    public int ParallelAccounts { get; set; } = 3;
+    public NotifyMode Notify { get; set; } = NotifyMode.ErrorsOnly;
+    /// <summary>Do not download individual messages bigger than this (0 = no limit).</summary>
+    public long MaxMessageBytes { get; set; }
+    public bool LoadRemoteImages { get; set; }
+
+    public static string DefaultArchivePath() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MailArch", "Archive");
+
+    public static string SettingsFile() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MailArch", "settings.json");
+
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
+
+    public static AppSettings Load(string? file = null)
+    {
+        file ??= SettingsFile();
+        try
+        {
+            if (File.Exists(file))
+                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(file), Json) ?? new AppSettings();
+        }
+        catch (JsonException) { /* a damaged file falls back to defaults */ }
+        return new AppSettings();
+    }
+
+    public void Save(string? file = null)
+    {
+        file ??= SettingsFile();
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        var tmp = file + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
+        File.Move(tmp, file, overwrite: true);
+    }
+
+    /// <summary>
+    /// When the next scheduled backup is due, given the last run's start time (local clock).
+    /// Returns null for manual-only schedules.
+    /// </summary>
+    public DateTime? NextRun(DateTime? lastRunStart, DateTime now)
+    {
+        switch (Schedule)
+        {
+            case ScheduleKind.EveryHours:
+                var hours = Math.Clamp(EveryHours, 1, 168);
+                if (lastRunStart == null) return now;
+                var next = lastRunStart.Value.AddHours(hours);
+                return next < now ? now : next;
+            case ScheduleKind.DailyAt:
+                var time = TimeOnly.TryParse(DailyAt, out var t) ? t : new TimeOnly(2, 30);
+                var today = now.Date + time.ToTimeSpan();
+                var candidate = now < today ? today : today.AddDays(1);
+                // Missed today's slot (PC was off) and no run since: catch up now.
+                if (lastRunStart != null && now >= today && lastRunStart < today) return now;
+                if (lastRunStart == null && now >= today) return now;
+                return candidate;
+            default:
+                return null;
+        }
+    }
+}

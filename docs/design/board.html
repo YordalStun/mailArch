@@ -221,7 +221,7 @@ li.doing .dot{border-color:var(--acc);background:conic-gradient(var(--acc) 0 50%
     <p class="lede">A native WPF app that runs in the system tray. It stores every message exactly as the server sent it, compressed with zstd, alongside a SQLite search index.</p>
     <div class="overall" id="overall"></div>
     <div class="decide">
-      <div><b>App</b>Native WPF on .NET 8, single .exe, tray icon</div>
+      <div><b>App</b>Native WPF on .NET 10, single .exe, tray icon</div>
       <div><b>Sign-in</b>OAuth for Gmail and Microsoft, plus app passwords</div>
       <div><b>Deleted on server</b>Kept forever, marked in the viewer</div>
       <div><b>Secrets</b>Locked to your Windows account (DPAPI)</div>
@@ -239,25 +239,25 @@ li.doing .dot{border-color:var(--acc);background:conic-gradient(var(--acc) 0 50%
 
 <script>
 {
-const NOW={title:"Designs ready",detail:"Next: solution scaffold and storage engine"};
+const NOW={title:"Storage engine done, 10 tests passing",detail:"Now building: IMAP sync engine"};
 const PHASES=[
  ["Plan and design",[
   ["done","Settle app style, sign-in, deletion and secret handling"],
   ["done","Design the five screens and tray flyout"],
   ["done","Choose storage format and sync architecture"]]],
  ["Foundation",[
-  ["todo","Solution layout: Core, Sync, App, Tests projects"],
-  ["todo","Install .NET SDK and build for Windows from CI"],
-  ["todo","SQLite schema: accounts, folders, messages, runs"],
-  ["todo","Full-text search index (FTS5) over headers and body"]]],
+  ["done","Solution layout: Core, Sync, App, Tests projects"],
+  ["doing","Install .NET SDK and build for Windows from CI","SDK installed; Windows CI build comes with the app"],
+  ["done","SQLite schema: accounts, folders, messages, runs"],
+  ["done","Full-text search index (FTS5) over headers and body"]]],
  ["Storage and compression",[
-  ["todo","Pack files with zstd, level 19 for archive"],
-  ["todo","Trained compression dictionary per account","Small emails compress 2 to 3 times better"],
-  ["todo","Dedup identical messages across folders and labels"],
-  ["todo","Dedup identical attachments, byte-exact rebuild"],
-  ["todo","Crash-safe writes and integrity check"]]],
+  ["done","Pack files with zstd, level 19 for archive"],
+  ["done","Trained compression dictionary per account","Measured: 200 small emails went from 61.7 KB to 14.2 KB"],
+  ["done","Dedup identical messages across folders and labels"],
+  ["done","Dedup identical attachments, byte-exact rebuild"],
+  ["done","Crash-safe writes and integrity check"]]],
  ["Mail providers",[
-  ["todo","IMAP engine on MailKit: UID, UIDVALIDITY, CONDSTORE"],
+  ["doing","IMAP engine on MailKit: UID, UIDVALIDITY, CONDSTORE"],
   ["todo","POP3 with UIDL tracking"],
   ["todo","Gmail: labels, All Mail, Spam, Trash via X-GM extensions"],
   ["todo","Google OAuth sign-in (your own client ID)"],
