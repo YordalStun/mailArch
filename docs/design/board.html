@@ -239,7 +239,7 @@ li.doing .dot{border-color:var(--acc);background:conic-gradient(var(--acc) 0 50%
 
 <script>
 {
-const NOW={title:"Sync engine done, 18 tests passing",detail:"Now building: the Windows app (WPF)"};
+const NOW={title:"Windows app built, 26 tests passing",detail:"Next: first Windows build from CI, then live Gmail and Outlook sign-in with your client IDs"};
 const PHASES=[
  ["Plan and design",[
   ["done","Settle app style, sign-in, deletion and secret handling"],
@@ -247,7 +247,7 @@ const PHASES=[
   ["done","Choose storage format and sync architecture"]]],
  ["Foundation",[
   ["done","Solution layout: Core, Sync, App, Tests projects"],
-  ["doing","Install .NET SDK and build for Windows from CI","SDK installed; Windows CI build comes with the app"],
+  ["done","Install .NET SDK and build for Windows","The win-x64 single-file exe builds here (about 87 MB, no install needed)"],
   ["done","SQLite schema: accounts, folders, messages, runs"],
   ["done","Full-text search index (FTS5) over headers and body"]]],
  ["Storage and compression",[
@@ -271,27 +271,27 @@ const PHASES=[
  ["Scheduler and tray",[
   ["done","Schedule: every N hours, daily time, on startup"],
   ["done","Parallel accounts with limits and retry backoff"],
-  ["doing","Pause, resume and cancel a running backup","Engine done; buttons come with the app"],
-  ["todo","Tray icon, flyout and Windows notifications"],
-  ["todo","Start with Windows, single instance"]]],
+  ["done","Pause, resume and cancel a running backup"],
+  ["done","Tray icon, menu and Windows notifications","Notify on errors only, every backup, or never"],
+  ["done","Start with Windows, single instance"]]],
  ["Viewer",[
-  ["doing","Folder tree and virtualized list for 100k+ messages"],
-  ["todo","Search box with filters: from, date, has attachment"],
-  ["todo","HTML preview in WebView2, remote images blocked"],
-  ["todo","Attachments: open, save one, save all"],
-  ["todo","Bulk export: EML files, MBOX, ZIP, attachments only"],
-  ["todo","Show headers and original source"]]],
+  ["done","Folder tree and virtualized list for 100k+ messages","Compiles; first real run on Windows still to do"],
+  ["done","Search box with filters: from, date, has attachment"],
+  ["done","HTML preview in WebView2, remote images blocked","No scripts; links open in your browser"],
+  ["done","Attachments: open, save one, save all"],
+  ["done","Bulk export: EML files, MBOX, ZIP, attachments only"],
+  ["done","Show headers and original source","Plus print or save as PDF"]]],
  ["Progress, history and settings",[
-  ["todo","Live progress per account and folder"],
-  ["todo","Backup history with details and errors"],
-  ["todo","Add account wizard with provider picker"],
-  ["todo","Settings: schedule, archive folder, compression level"],
-  ["todo","Passwords and tokens protected with DPAPI"]]],
+  ["done","Live progress per account and folder","Compiles; first real run on Windows still to do"],
+  ["done","Backup history with details and errors"],
+  ["done","Add account wizard with provider picker","Fills in servers from your address; Test connection button"],
+  ["done","Settings: schedule, archive folder, compression level","Plus Verify archive"],
+  ["done","Passwords and tokens protected with DPAPI"]]],
  ["Ship",[
   ["done","Tests against a local IMAP and POP3 test server"],
-  ["todo","GitHub Actions build of the Windows .exe"],
-  ["todo","Installer and portable zip"],
-  ["todo","README with OAuth and Bridge setup guides"]]]
+  ["doing","GitHub Actions build of the Windows .exe","Workflow pushed; waiting for its first run"],
+  ["doing","Installer and portable zip","Inno Setup script written; built by the workflow"],
+  ["done","README with OAuth and Bridge setup guides"]]]
 ];
 const ic={
  mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
