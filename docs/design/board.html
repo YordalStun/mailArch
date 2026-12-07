@@ -239,7 +239,7 @@ li.doing .dot{border-color:var(--acc);background:conic-gradient(var(--acc) 0 50%
 
 <script>
 {
-const NOW={title:"Windows app built, 26 tests passing",detail:"Next: first Windows build from CI, then live Gmail and Outlook sign-in with your client IDs"};
+const NOW={title:"Installer built by CI, 26 tests passing",detail:"Next: first run on your Windows PC, then Gmail and Outlook sign-in with your client IDs"};
 const PHASES=[
  ["Plan and design",[
   ["done","Settle app style, sign-in, deletion and secret handling"],
@@ -289,8 +289,8 @@ const PHASES=[
   ["done","Passwords and tokens protected with DPAPI"]]],
  ["Ship",[
   ["done","Tests against a local IMAP and POP3 test server"],
-  ["doing","GitHub Actions build of the Windows .exe","Workflow pushed; waiting for its first run"],
-  ["doing","Installer and portable zip","Inno Setup script written; built by the workflow"],
+  ["done","GitHub Actions build of the Windows .exe","All 26 tests pass in CI, including against a real mail server"],
+  ["done","Installer and portable zip","Download both from the latest workflow run"],
   ["done","README with OAuth and Bridge setup guides"]]]
 ];
 const ic={
