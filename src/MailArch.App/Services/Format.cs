@@ -61,6 +61,8 @@ public static class Format
         ProviderKind.Yandex => "Y",
         ProviderKind.MailCom => "M",
         ProviderKind.Pop3 => "P3",
+        ProviderKind.Thunderbird => "T",
+        ProviderKind.LocalFolder => "F",
         _ => "@",
     };
 
@@ -77,6 +79,8 @@ public static class Format
         ProviderKind.Gmx => "#1C449B",
         ProviderKind.Yandex => "#FC3F1D",
         ProviderKind.MailCom => "#004788",
+        ProviderKind.Thunderbird => "#0A84FF",
+        ProviderKind.LocalFolder => "#6B6B6B",
         _ => "#5F6368",
     };
 }

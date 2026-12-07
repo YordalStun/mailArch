@@ -20,6 +20,8 @@ public sealed class AccountRow : Observable
         AuthKind.OAuthGoogle => "Google sign-in",
         AuthKind.OAuthMicrosoft => "Microsoft sign-in",
         _ when Account.Provider == ProviderKind.ProtonBridge => $"Bridge on {Account.Host}:{Account.Port}",
+        _ when Account.Provider == ProviderKind.Thunderbird => "Through Thunderbird",
+        _ when Account.Provider == ProviderKind.LocalFolder => "Imported from " + Account.Local?.Path,
         _ => "App password",
     };
     public string Line2 { get; init; } = "";
@@ -31,7 +33,9 @@ public sealed class PresetItem
 {
     public required ProviderPreset Preset { get; init; }
     public string DisplayName => Preset.DisplayName;
-    public string Summary => Preset.AuthOptions.Contains(AuthKind.OAuthGoogle) ? "Google sign-in or app password"
+    public string Summary => Preset.Kind == ProviderKind.Thunderbird ? "Any account Thunderbird has"
+        : Preset.Kind == ProviderKind.LocalFolder ? "Import from disk"
+        : Preset.AuthOptions.Contains(AuthKind.OAuthGoogle) ? "Google sign-in or app password"
         : Preset.AuthOptions.Contains(AuthKind.OAuthMicrosoft) ? "Microsoft sign-in"
         : Preset.Kind == ProviderKind.ProtonBridge ? "Through Proton Mail Bridge"
         : Preset.IsPop3 ? "Inbox only servers"
@@ -75,14 +79,14 @@ public partial class AccountsView : UserControl, IActivatable
     private void Provider_Click(object sender, RoutedEventArgs e)
     {
         var preset = ((PresetItem)((FrameworkElement)sender).Tag).Preset;
-        var dlg = new AccountDialog(preset, null) { Owner = Window.GetWindow(this) };
-        if (dlg.ShowDialog() == true)
+        var (ok, saved) = OpenEditor(preset, null);
+        if (ok)
         {
             Load();
             AppHost.RaiseArchiveChanged();
-            if (MessageBox.Show($"{dlg.Saved!.Name} was added. Back it up now?", "MailArch", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (MessageBox.Show($"{saved!.Name} was added. Back it up now?", "MailArch", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
             {
-                _ = AppHost.Engine.RunAsync(RunTrigger.Manual, [dlg.Saved.Id]);
+                _ = AppHost.Engine.RunAsync(RunTrigger.Manual, [saved.Id]);
                 _main.Show("backups");
             }
         }
@@ -93,13 +97,24 @@ public partial class AccountsView : UserControl, IActivatable
         var row = (AccountRow)((FrameworkElement)sender).Tag;
         var preset = ProviderPresets.All.FirstOrDefault(p => p.Kind == row.Account.Provider && p.Host == row.Account.Host)
                      ?? ProviderPresets.For(row.Account.Provider);
-        var dlg = new AccountDialog(preset, row.Account) { Owner = Window.GetWindow(this) };
-        if (dlg.ShowDialog() == true)
+        if (OpenEditor(preset, row.Account).ok)
         {
             AppHost.Credentials.Forget(row.Account.Id);
             Load();
             AppHost.RaiseArchiveChanged();
         }
+    }
+
+    private (bool ok, Account? saved) OpenEditor(ProviderPreset preset, Account? existing)
+    {
+        var owner = Window.GetWindow(this);
+        if (preset.Kind.IsLocal())
+        {
+            var local = new LocalSourceDialog(preset.Kind, existing) { Owner = owner };
+            return (local.ShowDialog() == true, local.Saved);
+        }
+        var dlg = new AccountDialog(preset, existing) { Owner = owner };
+        return (dlg.ShowDialog() == true, dlg.Saved);
     }
 
     private async void Test_Click(object sender, RoutedEventArgs e)

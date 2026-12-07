@@ -21,7 +21,7 @@ public static class ProviderPresets
         new(ProviderKind.Gmail, "Gmail", "imap.gmail.com", 993, Security.SslOnConnect, [AuthKind.OAuthGoogle, AuthKind.Password],
             "Sign in with Google, or use an app password (needs 2-Step Verification).", "https://myaccount.google.com/apppasswords"),
         new(ProviderKind.Microsoft, "Outlook.com / Hotmail", "outlook.office365.com", 993, Security.SslOnConnect, [AuthKind.OAuthMicrosoft],
-            "Microsoft requires its sign-in window; passwords are no longer accepted for IMAP."),
+            "Microsoft requires its sign-in window; passwords are no longer accepted for IMAP. No Microsoft app registration? Use \"Thunderbird on this PC\" instead."),
         new(ProviderKind.Microsoft, "Office 365 / Exchange Online", "outlook.office365.com", 993, Security.SslOnConnect, [AuthKind.OAuthMicrosoft, AuthKind.Password],
             "Use Microsoft sign-in. Your admin may need to allow IMAP for your mailbox."),
         new(ProviderKind.Yahoo, "Yahoo Mail", "imap.mail.yahoo.com", 993, Security.SslOnConnect, [AuthKind.Password],
@@ -47,6 +47,11 @@ public static class ProviderPresets
             "Any IMAP server. Port 993 uses SSL, 143 uses STARTTLS."),
         new(ProviderKind.Pop3, "POP3 server", "", 995, Security.SslOnConnect, [AuthKind.Password],
             "POP3 only sees the inbox. Messages are never deleted from the server.", IsPop3: true),
+        new(ProviderKind.Thunderbird, "Thunderbird on this PC", "", 0, Security.None, [],
+            "Backs up an account Thunderbird already downloads. Use it for mail MailArch cannot sign in to itself, like Outlook.com without a Microsoft app registration.",
+            "https://www.thunderbird.net/"),
+        new(ProviderKind.LocalFolder, "MBOX file or mail folder", "", 0, Security.None, [],
+            "Imports MBOX files, Maildir folders or .eml files, and keeps importing new mail added to them."),
     ];
 
     public static ProviderPreset For(ProviderKind kind) => All.First(p => p.Kind == kind);

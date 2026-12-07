@@ -101,11 +101,12 @@ public sealed class BackupEngine(MailArchive archive, ICredentialSource credenti
                 ct.ThrowIfCancellationRequested();
                 p.RetryAt = null;
                 p.Error = null;
-                var creds = await credentials.GetAsync(a, ct);
-                if (a.Provider == ProviderKind.Pop3)
-                    await new Pop3Sync(archive, options).SyncAsync(a, creds, p, run, ct);
+                if (a.Provider.IsLocal())
+                    await new Local.LocalSync(archive, options).SyncAsync(a, p, run, ct);
+                else if (a.Provider == ProviderKind.Pop3)
+                    await new Pop3Sync(archive, options).SyncAsync(a, await credentials.GetAsync(a, ct), p, run, ct);
                 else
-                    await new ImapSync(archive, options).SyncAsync(a, creds, p, run, ct);
+                    await new ImapSync(archive, options).SyncAsync(a, await credentials.GetAsync(a, ct), p, run, ct);
 
                 p.State = AccountState.Done;
                 p.Detail = "Done";
@@ -155,6 +156,7 @@ public sealed class BackupEngine(MailArchive archive, ICredentialSource credenti
     public static bool IsTransient(Exception e) => e switch
     {
         AuthenticationFailedException => false,
+        Local.LocalSourceException => false,
         NotSupportedException => false,
         SocketException => true,
         IOException => true,

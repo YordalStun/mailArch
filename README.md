@@ -40,12 +40,14 @@ Click **Add account** and type your address: MailArch fills in the server settin
 | Provider | How to sign in |
 | --- | --- |
 | Gmail | *Sign in with Google* (see below) or an [app password](https://myaccount.google.com/apppasswords) |
-| Outlook.com, Hotmail, Microsoft 365 | *Sign in with Microsoft* (see below). Microsoft no longer accepts passwords for IMAP. |
+| Outlook.com, Hotmail, Microsoft 365 | *Sign in with Microsoft* (see below), or *Thunderbird on this PC*. Microsoft no longer accepts passwords for IMAP. |
 | Yahoo, AOL | An app password from your account's security page |
 | iCloud | An [app-specific password](https://account.apple.com) |
 | Proton | Proton Mail Bridge (see below) |
 | Zoho, Fastmail, GMX, Yandex, Mail.com | An app password, or your password if the provider allows IMAP with it |
 | Anything else | *Other (IMAP)* or *Other (POP3)* with the server details |
+| Any account Thunderbird can open | *Thunderbird on this PC* (see below). The easy way for Outlook.com. |
+| MBOX files, Maildir, .eml files | *MBOX file or mail folder* |
 
 IMAP is preferred: it sees every folder. POP3 only sees the inbox.
 
@@ -108,6 +110,41 @@ Proton mail is end-to-end encrypted, so it is read through
 
 Bridge must be running when a backup runs; if it is not, the backup says so and tries again
 next time.
+
+### Thunderbird on this PC
+
+For accounts MailArch cannot sign in to itself (Outlook.com without a Microsoft app
+registration, or anything else Thunderbird can open), MailArch backs up the copy of the mail
+that [Thunderbird](https://www.thunderbird.net/) keeps on your PC. Thunderbird is free and
+does its own sign-in, which Microsoft approves.
+
+1. Install Thunderbird and add your account. For Outlook.com it opens Microsoft's sign-in page.
+2. In Thunderbird: **Account Settings → (your account) → Synchronization & Storage → Advanced**,
+   and tick every folder, including Junk, Drafts and Deleted. Thunderbird only saves ticked folders.
+3. In MailArch: **Add account → Thunderbird on this PC**, pick the account, **Save**.
+
+On each backup MailArch can:
+
+- **Start Thunderbird** if it is closed, minimized, and wait for it to finish downloading
+  (up to the time you choose) before reading its files.
+- **Keep Thunderbird's settings right**: it adds a few lines to the profile's `user.js` so
+  Thunderbird keeps every message of any age on this PC, checks every folder for new mail, and
+  checks every 10 minutes. Thunderbird applies `user.js` each time it starts. Turning this off,
+  or switching accounts, removes MailArch's lines again.
+- **Close and reopen Thunderbird first**, so it checks every folder right away. Thunderbird is
+  asked to close the normal way and is never forced: if it is asking about an unsaved message, it
+  stays open and its current copy is used.
+
+Messages are read exactly as Thunderbird saved them, minus Thunderbird's own bookkeeping
+headers; read, flagged and replied marks come across. Mail deleted in Thunderbird stays in the
+archive, marked deleted. Messages Thunderbird has only partly downloaded are skipped until it
+has all of them.
+
+### MBOX file or mail folder
+
+Imports an MBOX file, a Maildir, a folder of `.eml` files, or a folder holding any of these
+(subfolders become folders), and keeps importing what is added on later backups. Exports from
+Gmail Takeout, Apple Mail and most other mail programs are MBOX files.
 
 ## Building
 

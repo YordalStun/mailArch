@@ -1,0 +1,77 @@
+<Window x:Class="MailArch.App.Views.LocalSourceDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Add account" Width="580" SizeToContent="Height" MaxHeight="920"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize" ShowInTaskbar="False">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="24,20">
+            <TextBlock x:Name="Heading" Style="{StaticResource PageTitle}" FontSize="22" />
+            <TextBlock x:Name="Help" Style="{StaticResource Subtle}" FontSize="13.5" Margin="0,6,0,12" TextWrapping="Wrap" />
+
+            <!-- Thunderbird -->
+            <StackPanel x:Name="ThunderbirdPanel">
+                <Border x:Name="NoThunderbird" Style="{StaticResource Card}" Padding="14,12" Margin="0,0,0,12" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock FontWeight="SemiBold" Text="Thunderbird is not set up on this PC yet" />
+                        <TextBlock Style="{StaticResource Subtle}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                   Text="1. Install Thunderbird (free, from Mozilla).&#10;2. Add your mail account in it and sign in. For Outlook.com it opens Microsoft's sign-in page.&#10;3. Come back here and click Look again." />
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <Button Content="Get Thunderbird" Click="GetThunderbird_Click" Padding="12,4" Margin="0,0,8,0" />
+                            <Button Content="Look again" Click="Refresh_Click" Padding="12,4" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <StackPanel x:Name="PickPanel">
+                    <TextBlock Text="Thunderbird profile" Margin="0,0,0,4" />
+                    <ComboBox x:Name="ProfileChoice" SelectionChanged="Profile_SelectionChanged" DisplayMemberPath="Label" />
+                    <TextBlock Text="Account" Margin="0,12,0,4" />
+                    <ComboBox x:Name="AccountChoice" SelectionChanged="Account_SelectionChanged" DisplayMemberPath="Label" />
+                </StackPanel>
+
+                <TextBlock Text="When a backup runs" FontWeight="SemiBold" Margin="0,18,0,6" />
+                <CheckBox x:Name="StartApp" Content="Start Thunderbird if it is not open" IsChecked="True" />
+                <CheckBox x:Name="ManageSettings" IsChecked="True" Margin="0,8,0,0">
+                    <TextBlock TextWrapping="Wrap" Text="Keep Thunderbird set to download every message of this account, of any age, and to check every folder for new mail" />
+                </CheckBox>
+                <CheckBox x:Name="RestartToSync" Margin="0,8,0,0">
+                    <TextBlock TextWrapping="Wrap" Text="Close and reopen Thunderbird first, so it checks every folder right away. It is asked to close the normal way; if you are writing a message, it is left alone." />
+                </CheckBox>
+                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                    <TextBlock Text="Wait up to" VerticalAlignment="Center" />
+                    <ComboBox x:Name="WaitChoice" Width="90" Margin="8,0" />
+                    <TextBlock Text="for Thunderbird to finish downloading" VerticalAlignment="Center" />
+                </StackPanel>
+
+                <Expander Header="One step to do in Thunderbird" Margin="0,16,0,0" IsExpanded="True" x:Name="StepExpander">
+                    <TextBlock Style="{StaticResource Subtle}" TextWrapping="Wrap" Margin="0,8,0,0"
+                               Text="Thunderbird only saves the folders that are ticked for offline use. In Thunderbird open Account Settings, then this account's Synchronization &amp; Storage, click Advanced, and tick every folder, including Junk, Drafts and Deleted. After a backup, MailArch's log lists any folder that has nothing saved." />
+                </Expander>
+            </StackPanel>
+
+            <!-- MBOX / folder -->
+            <StackPanel x:Name="FolderPanel">
+                <TextBlock Text="File or folder to import" Margin="0,0,0,4" />
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="File…" Click="BrowseFile_Click" Margin="6,0,0,0" Padding="10,4" />
+                    <Button DockPanel.Dock="Right" Content="Folder…" Click="BrowseFolder_Click" Margin="6,0,0,0" Padding="10,4" />
+                    <TextBox x:Name="PathBox" TextChanged="Path_TextChanged" />
+                </DockPanel>
+                <TextBlock Style="{StaticResource Subtle}" TextWrapping="Wrap" Margin="0,6,0,0"
+                           Text="An MBOX file, a Maildir, a folder of .eml files, or a folder holding any of these (subfolders become folders). Each backup imports what was added since." />
+            </StackPanel>
+
+            <TextBlock Text="Email address" Margin="0,16,0,4" />
+            <TextBox x:Name="Email" />
+            <TextBlock Text="Name shown in MailArch" Margin="0,12,0,4" />
+            <TextBox x:Name="AccountName" />
+
+            <TextBlock x:Name="TestResult" TextWrapping="Wrap" Margin="0,16,0,0" />
+            <DockPanel Margin="0,16,0,0" LastChildFill="False">
+                <Button DockPanel.Dock="Left" Content="Check" Click="Test_Click" x:Name="TestButton" />
+                <Button DockPanel.Dock="Right" Content="Cancel" IsCancel="True" Margin="8,0,0,0" />
+                <Button DockPanel.Dock="Right" Content="Save" Click="Save_Click" IsDefault="True" Style="{DynamicResource AccentButtonStyle}" />
+            </DockPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

@@ -16,6 +16,35 @@ public enum ProviderKind
     Gmx = 10,
     Yandex = 11,
     MailCom = 12,
+    /// <summary>Mail Thunderbird keeps on this PC, for accounts MailArch cannot reach directly.</summary>
+    Thunderbird = 13,
+    /// <summary>MBOX files, Maildir folders or .eml files on disk.</summary>
+    LocalFolder = 14,
+}
+
+public static class ProviderKindExtensions
+{
+    /// <summary>True for sources read from disk rather than a mail server.</summary>
+    public static bool IsLocal(this ProviderKind k) => k is ProviderKind.Thunderbird or ProviderKind.LocalFolder;
+}
+
+/// <summary>Settings for accounts read from disk (<see cref="ProviderKind.IsLocal"/>).</summary>
+public sealed class LocalSourceOptions
+{
+    /// <summary>The mail folder to read: a Thunderbird account's folder, an MBOX file, or a folder of mail.</summary>
+    public string Path { get; set; } = "";
+    /// <summary>Thunderbird profile folder (Thunderbird only).</summary>
+    public string? ProfilePath { get; set; }
+    /// <summary>Thunderbird's key for the account's server, e.g. "server2" (Thunderbird only).</summary>
+    public string? ServerKey { get; set; }
+    /// <summary>Start Thunderbird before a backup if it is not running.</summary>
+    public bool StartApp { get; set; } = true;
+    /// <summary>Close and reopen Thunderbird before a backup so it checks every folder now.</summary>
+    public bool RestartToSync { get; set; }
+    /// <summary>Keep Thunderbird set to download every message of every folder.</summary>
+    public bool ManageSettings { get; set; } = true;
+    /// <summary>Longest wait for Thunderbird to finish downloading before the backup reads its files.</summary>
+    public int WaitMinutes { get; set; } = 10;
 }
 
 public enum AuthKind
@@ -66,6 +95,8 @@ public sealed class Account
     public List<string> ExcludedFolders { get; set; } = new();
     public DateTimeOffset Created { get; set; }
     public DateTimeOffset? LastSuccess { get; set; }
+    /// <summary>Only for local sources (Thunderbird, MBOX or mail folders).</summary>
+    public LocalSourceOptions? Local { get; set; }
 }
 
 public sealed class Folder

@@ -270,6 +270,7 @@ public partial class AccountDialog : Window
 
     public static async Task<string> TestAsync(Account a)
     {
+        if (a.Provider.IsLocal()) return await Task.Run(() => LocalSourceDialog.Describe(a));
         try
         {
             var creds = await AppHost.Credentials.GetAsync(a, CancellationToken.None);

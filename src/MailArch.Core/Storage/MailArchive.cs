@@ -58,6 +58,7 @@ public sealed class MailArchive : IDisposable
         Exec(_db, null, "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-65536;");
         Exec(_db, null, Schema.Sql);
         Exec(_db, null, "INSERT OR IGNORE INTO meta(key,value) VALUES('schema', $v)", ("$v", Schema.Version.ToString()));
+        Migrate();
 
         _rdb = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = dbPath, Pooling = false, Mode = SqliteOpenMode.ReadOnly }.ToString());
         _rdb.Open();
@@ -78,6 +79,17 @@ public sealed class MailArchive : IDisposable
     }
 
     public static MailArchive Open(string root, CompressionLevel level = CompressionLevel.Maximum) => new(root, level);
+
+    /// <summary>Brings an archive made by an older version up to date. Only ever adds.</summary>
+    private void Migrate()
+    {
+        var cols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var r = Cmd(_db, null, "PRAGMA table_info(accounts)").ExecuteReader())
+            while (r.Read()) cols.Add(r.GetString(1));
+        if (!cols.Contains("options"))
+            Exec(_db, null, "ALTER TABLE accounts ADD COLUMN options TEXT");
+        Exec(_db, null, "UPDATE meta SET value=$v WHERE key='schema' AND CAST(value AS INTEGER) < $v", ("$v", Schema.Version.ToString()));
+    }
 
     // ───────────────────────── writing messages ─────────────────────────
 
@@ -297,6 +309,29 @@ public sealed class MailArchive : IDisposable
         }
     }
 
+    /// <summary>Messages in a folder tracked by key (POP3, local sources), with their current flags.</summary>
+    public Dictionary<string, MailFlags> GetRemoteKeyFlags(long folderId)
+    {
+        lock (_gate)
+        {
+            var map = new Dictionary<string, MailFlags>(StringComparer.Ordinal);
+            using var r = Cmd(_db, _tx, "SELECT remote_key, flags FROM locations WHERE folder_id=$f AND remote_key IS NOT NULL AND deleted_at IS NULL",
+                ("$f", folderId)).ExecuteReader();
+            while (r.Read()) map[r.GetString(0)] = (MailFlags)r.GetInt32(1);
+            return map;
+        }
+    }
+
+    public void UpdateFlags(long folderId, string remoteKey, MailFlags flags)
+    {
+        lock (_gate)
+        {
+            EnsureTx();
+            Cmd(_db, _tx, "UPDATE locations SET flags=$fl, last_seen=$t WHERE folder_id=$f AND remote_key=$k AND deleted_at IS NULL",
+                ("$fl", (int)flags), ("$t", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()), ("$f", folderId), ("$k", remoteKey)).Run();
+        }
+    }
+
     public void UpdateFlags(long folderId, long uidValidity, long uid, MailFlags flags, string? labels = null)
     {
         lock (_gate)
@@ -383,20 +418,21 @@ public sealed class MailArchive : IDisposable
                 ("$s", (int)a.Security), ("$u", a.UserName), ("$sec", a.ProtectedSecret), ("$ci", a.OAuthClientId),
                 ("$cs", a.OAuthClientSecret), ("$en", a.Enabled ? 1 : 0), ("$ex", string.Join("\n", a.ExcludedFolders)),
                 ("$ls", a.LastSuccess?.ToUnixTimeMilliseconds()),
+                ("$op", a.Local == null ? null : System.Text.Json.JsonSerializer.Serialize(a.Local)),
             };
             if (a.Id == 0)
             {
                 if (a.Created == default) a.Created = DateTimeOffset.UtcNow;
                 a.Id = (long)Cmd(_db, _tx, """
-                    INSERT INTO accounts(name,email,provider,auth,host,port,security,username,secret,oauth_client_id,oauth_client_secret,enabled,excluded,created,last_success)
-                    VALUES($n,$e,$p,$au,$h,$po,$s,$u,$sec,$ci,$cs,$en,$ex,$cr,$ls) RETURNING id
+                    INSERT INTO accounts(name,email,provider,auth,host,port,security,username,secret,oauth_client_id,oauth_client_secret,enabled,excluded,created,last_success,options)
+                    VALUES($n,$e,$p,$au,$h,$po,$s,$u,$sec,$ci,$cs,$en,$ex,$cr,$ls,$op) RETURNING id
                     """, [.. p, ("$cr", a.Created.ToUnixTimeMilliseconds())]).One()!;
             }
             else
             {
                 Cmd(_db, _tx, """
                     UPDATE accounts SET name=$n,email=$e,provider=$p,auth=$au,host=$h,port=$po,security=$s,username=$u,secret=$sec,
-                      oauth_client_id=$ci,oauth_client_secret=$cs,enabled=$en,excluded=$ex,last_success=$ls WHERE id=$id
+                      oauth_client_id=$ci,oauth_client_secret=$cs,enabled=$en,excluded=$ex,last_success=$ls,options=$op WHERE id=$id
                     """, [.. p, ("$id", a.Id)]).Run();
             }
             Checkpoint();
@@ -409,7 +445,7 @@ public sealed class MailArchive : IDisposable
         lock (_gate)
         {
             var list = new List<Account>();
-            using var r = Cmd(_db, _tx, "SELECT id,name,email,provider,auth,host,port,security,username,secret,oauth_client_id,oauth_client_secret,enabled,excluded,created,last_success FROM accounts ORDER BY id").ExecuteReader();
+            using var r = Cmd(_db, _tx, "SELECT id,name,email,provider,auth,host,port,security,username,secret,oauth_client_id,oauth_client_secret,enabled,excluded,created,last_success,options FROM accounts ORDER BY id").ExecuteReader();
             while (r.Read())
                 list.Add(new Account
                 {
@@ -421,6 +457,7 @@ public sealed class MailArchive : IDisposable
                     ExcludedFolders = r.GetString(13).Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList(),
                     Created = DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(14)),
                     LastSuccess = r.IsDBNull(15) ? null : DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(15)),
+                    Local = r.IsDBNull(16) ? null : System.Text.Json.JsonSerializer.Deserialize<LocalSourceOptions>(r.GetString(16)),
                 });
             return list;
         }
