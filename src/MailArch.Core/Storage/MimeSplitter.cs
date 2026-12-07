@@ -72,11 +72,8 @@ public static class MimeSplitter
 
         var parts = new List<PartListing>();
         var index = 0;
-        foreach (var entity in message.BodyParts)
+        foreach (var part in AttachmentParts(message))
         {
-            if (entity is not MimePart part) continue;
-            var isText = part is TextPart && !part.IsAttachment;
-            if (isText) continue;
 
             var listing = new PartListing
             {
@@ -116,6 +113,13 @@ public static class MimeSplitter
             return Unsplit(raw, parts, message);
         return result;
     }
+
+    /// <summary>
+    /// Attachments and inline images in a stable order. The archive's attachment index refers to this order,
+    /// so the viewer and the exporter must use this method too.
+    /// </summary>
+    public static IEnumerable<MimePart> AttachmentParts(MimeMessage message) =>
+        message.BodyParts.OfType<MimePart>().Where(p => !(p is TextPart && !p.IsAttachment));
 
     private static IEnumerable<MimePart> Leaves(MimeEntity? entity)
     {

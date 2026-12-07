@@ -239,7 +239,7 @@ li.doing .dot{border-color:var(--acc);background:conic-gradient(var(--acc) 0 50%
 
 <script>
 {
-const NOW={title:"Storage engine done, 10 tests passing",detail:"Now building: IMAP sync engine"};
+const NOW={title:"Sync engine done, 18 tests passing",detail:"Now building: the Windows app (WPF)"};
 const PHASES=[
  ["Plan and design",[
   ["done","Settle app style, sign-in, deletion and secret handling"],
@@ -257,25 +257,25 @@ const PHASES=[
   ["done","Dedup identical attachments, byte-exact rebuild"],
   ["done","Crash-safe writes and integrity check"]]],
  ["Mail providers",[
-  ["doing","IMAP engine on MailKit: UID, UIDVALIDITY, CONDSTORE"],
-  ["todo","POP3 with UIDL tracking"],
-  ["todo","Gmail: labels, All Mail, Spam, Trash via X-GM extensions"],
-  ["todo","Google OAuth sign-in (your own client ID)"],
-  ["todo","Microsoft OAuth for Outlook.com and Office 365"],
-  ["todo","App password sign-in for every provider"],
-  ["todo","Presets: Yahoo, iCloud, AOL, Zoho, GMX, Fastmail, Yandex, Mail.com"],
-  ["todo","Proton through Proton Mail Bridge"],
-  ["todo","Drafts, Spam, Trash and every custom folder"],
-  ["todo","Flags, read state, size and server dates kept"],
-  ["todo","Mark messages deleted on server, never remove"]]],
+  ["done","IMAP engine on MailKit: UID, UIDVALIDITY, CONDSTORE"],
+  ["done","POP3 with UIDL tracking"],
+  ["doing","Gmail: labels, All Mail, Spam, Trash via X-GM extensions","Built: All Mail first, label copies linked, not downloaded. Needs a live Gmail test"],
+  ["doing","Google OAuth sign-in (your own client ID)","Built with PKCE; needs your client ID to test"],
+  ["doing","Microsoft OAuth for Outlook.com and Office 365","Built with PKCE; needs your client ID to test"],
+  ["done","App password sign-in for every provider"],
+  ["done","Presets: Yahoo, iCloud, AOL, Zoho, GMX, Fastmail, Yandex, Mail.com"],
+  ["done","Proton through Proton Mail Bridge","Retries and says so when Bridge is not running"],
+  ["done","Drafts, Spam, Trash and every custom folder"],
+  ["done","Flags, read state, size and server dates kept"],
+  ["done","Mark messages deleted on server, never remove"]]],
  ["Scheduler and tray",[
-  ["todo","Schedule: every N hours, daily time, on startup"],
-  ["todo","Parallel accounts with limits and retry backoff"],
-  ["todo","Pause, resume and cancel a running backup"],
+  ["done","Schedule: every N hours, daily time, on startup"],
+  ["done","Parallel accounts with limits and retry backoff"],
+  ["doing","Pause, resume and cancel a running backup","Engine done; buttons come with the app"],
   ["todo","Tray icon, flyout and Windows notifications"],
   ["todo","Start with Windows, single instance"]]],
  ["Viewer",[
-  ["todo","Folder tree and virtualized list for 100k+ messages"],
+  ["doing","Folder tree and virtualized list for 100k+ messages"],
   ["todo","Search box with filters: from, date, has attachment"],
   ["todo","HTML preview in WebView2, remote images blocked"],
   ["todo","Attachments: open, save one, save all"],
@@ -288,7 +288,7 @@ const PHASES=[
   ["todo","Settings: schedule, archive folder, compression level"],
   ["todo","Passwords and tokens protected with DPAPI"]]],
  ["Ship",[
-  ["todo","Tests against a local IMAP and POP3 test server"],
+  ["done","Tests against a local IMAP and POP3 test server"],
   ["todo","GitHub Actions build of the Windows .exe"],
   ["todo","Installer and portable zip"],
   ["todo","README with OAuth and Bridge setup guides"]]]

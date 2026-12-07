@@ -9,9 +9,14 @@
     <RootNamespace>MailArch.App</RootNamespace>
     <AssemblyName>MailArch</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\MailArch.Core\MailArch.Core.csproj" />
     <ProjectReference Include="..\MailArch.Sync\MailArch.Sync.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
   </ItemGroup>
 </Project>
