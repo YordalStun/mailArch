@@ -14,6 +14,7 @@ public partial class AccountDialog : Window
     private readonly Account? _existing;
     private readonly List<AuthKind> _auths;
     private string? _refreshToken;
+    private string? _signedInClientId;
     private string? _accessToken;
     private string _autoName = "";
 
@@ -97,14 +98,20 @@ public partial class AccountDialog : Window
         if (!oauth) return;
         var google = SelectedAuth == AuthKind.OAuthGoogle;
         SignInButton.Content = google ? "Sign in with Google" : "Sign in with Microsoft";
-        OAuthHelp.Text = google ? GoogleHelp : MicrosoftHelp;
+        var builtIn = !google && BuiltInOAuth.MicrosoftClientId != null;
+        OAuthHelp.Text = builtIn
+            ? "Optional. MailArch has its own Microsoft client ID, so you can just sign in. Only fill this in to use an app registration of your own (steps below).\n\n" + MicrosoftHelp
+            : google ? GoogleHelp : MicrosoftHelp;
+        ClientExpander.Header = builtIn ? "Advanced: use your own client ID" : "Your OAuth client ID (one-time setup)";
         ClientSecretLabel.Visibility = ClientSecret.Visibility = google ? Visibility.Visible : Visibility.Collapsed;
         if (ClientId.Text.Length == 0)
         {
             ClientId.Text = (google ? AppHost.Settings.GoogleClientId : AppHost.Settings.MicrosoftClientId) ?? "";
             if (google) ClientSecret.Text = AppHost.Settings.GoogleClientSecret ?? "";
         }
-        ClientExpander.IsExpanded = ClientId.Text.Length == 0;
+        // An account signed in with the built-in ID shows an empty box, not the ID.
+        if (builtIn && ClientId.Text == BuiltInOAuth.MicrosoftClientId) ClientId.Text = "";
+        ClientExpander.IsExpanded = ClientId.Text.Length == 0 && !builtIn;
     }
 
     private void AuthChoice_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -161,7 +168,10 @@ public partial class AccountDialog : Window
         else
         {
             a.UserName = email;
-            a.OAuthClientId = ClientId.Text.Trim();
+            // A refresh token only works with the client ID it was issued to.
+            a.OAuthClientId = _refreshToken != null ? _signedInClientId
+                : _existing?.Auth == a.Auth && !string.IsNullOrEmpty(_existing.OAuthClientId) ? _existing.OAuthClientId
+                : EffectiveClientId();
             a.OAuthClientSecret = ClientSecret.Visibility == Visibility.Visible && ClientSecret.Text.Trim().Length > 0 ? ClientSecret.Text.Trim() : null;
             if (_refreshToken != null) a.ProtectedSecret = AppHost.Protector.Protect(_refreshToken);
             else if (_existing?.Auth != a.Auth) a.ProtectedSecret = null;
@@ -182,9 +192,17 @@ public partial class AccountDialog : Window
         Created = x.Created, LastSuccess = x.LastSuccess,
     };
 
+    /// <summary>The client ID typed in, else the built-in Microsoft one for Microsoft sign-in.</summary>
+    private string EffectiveClientId()
+    {
+        var typed = ClientId.Text.Trim();
+        if (typed.Length > 0) return typed;
+        return SelectedAuth == AuthKind.OAuthMicrosoft ? BuiltInOAuth.MicrosoftClientId ?? "" : "";
+    }
+
     private async void SignIn_Click(object sender, RoutedEventArgs e)
     {
-        var clientId = ClientId.Text.Trim();
+        var clientId = EffectiveClientId();
         if (clientId.Length == 0)
         {
             ClientExpander.IsExpanded = true;
@@ -203,10 +221,11 @@ public partial class AccountDialog : Window
             if (string.IsNullOrEmpty(tokens.RefreshToken))
                 throw new InvalidOperationException("The provider did not return a long-lived sign-in. Remove MailArch's access in your account settings and try again.");
             _refreshToken = tokens.RefreshToken;
+            _signedInClientId = clientId;
             _accessToken = tokens.AccessToken;
             SignInStatus.Text = "Signed in. Click Save.";
             if (google) { AppHost.Settings.GoogleClientId = clientId; AppHost.Settings.GoogleClientSecret = secret; }
-            else AppHost.Settings.MicrosoftClientId = clientId;
+            else AppHost.Settings.MicrosoftClientId = ClientId.Text.Trim().Length > 0 ? clientId : null;
             AppHost.SaveSettings();
             Activate();
         }

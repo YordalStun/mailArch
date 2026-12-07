@@ -67,17 +67,34 @@ If you would rather avoid this, use an app password instead.
 
 ### Sign in with Microsoft
 
-1. Open the [Azure portal](https://portal.azure.com/) → **App registrations → New registration**.
-2. Supported account types: *Accounts in any organizational directory and personal Microsoft
-   accounts*.
-3. Redirect URI: platform **Public client/native (mobile & desktop)**, URI `http://localhost`.
-4. **API permissions → Add a permission → APIs my organization uses → Office 365 Exchange
-   Online** (for work accounts) and add `IMAP.AccessAsUser.All` and `POP.AccessAsUser.All`.
-   Personal accounts work without this step.
-5. **Authentication**: set *Allow public client flows* to **Yes**.
-6. Copy the *Application (client) ID* into the account dialog. No secret is needed.
+Outlook.com and Hotmail no longer accept passwords or app passwords from mail apps, so
+Microsoft sign-in is the only way in, and Microsoft needs every app to have a client ID.
 
-Work and school accounts: your administrator may have to allow IMAP for your mailbox.
+**Builds from this repository's workflow** can have one built in, so users just click *Sign in
+with Microsoft* and see no client ID box. Set it up once:
+
+1. Go to [portal.azure.com](https://portal.azure.com/) → **Microsoft Entra ID → App
+   registrations → New registration**. A personal Microsoft account may first be asked to create
+   a free Azure account.
+2. Name: `MailArch`. Supported account types: *Accounts in any organizational directory and
+   personal Microsoft accounts*.
+3. Redirect URI: platform **Public client/native (mobile & desktop)**, URI `http://localhost`.
+4. **Authentication**: set *Allow public client flows* to **Yes**.
+5. **API permissions → Add a permission → APIs my organization uses → Office 365 Exchange
+   Online → Delegated**: `IMAP.AccessAsUser.All` and `POP.AccessAsUser.All`. Personal accounts
+   work without this step; work and school accounts need it.
+6. Copy the *Application (client) ID*. On GitHub, open the repository's **Settings → Secrets and
+   variables → Actions → Variables** and add `MAILARCH_MS_CLIENT_ID` with that value. The next
+   build has it built in.
+
+The ID is not a secret (desktop apps cannot keep one), which is why it is a variable and not a
+secret. To build it in locally, add `-p:MailArchMicrosoftClientId=<id>` to `dotnet publish`.
+
+Without a built-in ID, or to use your own app registration, follow the same steps and paste
+the ID under *Advanced: use your own client ID* in the account dialog.
+
+Work and school accounts: your administrator may have to allow IMAP for your mailbox, and may
+have to approve the app.
 
 ### Proton Mail
 

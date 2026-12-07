@@ -11,7 +11,13 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\MailArch.ico</ApplicationIcon>
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <!-- A Microsoft "public client" ID to build in, so Outlook users need no setup of their own.
+         Not a secret. Pass with -p:MailArchMicrosoftClientId=<guid> (CI reads a repository variable). -->
+    <MailArchMicrosoftClientId Condition="'$(MailArchMicrosoftClientId)' == ''"></MailArchMicrosoftClientId>
   </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="MicrosoftClientId" Value="$(MailArchMicrosoftClientId)" />
+  </ItemGroup>
   <ItemGroup>
     <!-- WinForms is only used for the tray icon; keep its names out of the WPF code. -->
     <Using Remove="System.Windows.Forms" />
