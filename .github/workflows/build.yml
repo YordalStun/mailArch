@@ -1,0 +1,54 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-linux:
+    # Core and sync tests, including the ones against a real Dovecot IMAP/POP3 server.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Install Dovecot
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dovecot-imapd dovecot-pop3d
+          sudo systemctl stop dovecot || true
+      - name: Test
+        # Dovecot has to start as root to drop to its own users.
+        run: sudo -E env "PATH=$PATH" dotnet test tests/MailArch.Tests -c Release --logger "console;verbosity=normal"
+
+  build-windows:
+    runs-on: windows-latest
+    needs: test-linux
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Test (Dovecot tests skip on Windows)
+        run: dotnet test tests/MailArch.Tests -c Release
+      - name: Publish single-file exe
+        run: >
+          dotnet publish src/MailArch.App -c Release -r win-x64 --self-contained
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -o publish
+      - name: Build installer
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          $version = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\iscc.exe" "/DAppVersion=$version" "/DSourceDir=$PWD\publish" "/O$PWD\dist" installer\MailArch.iss
+          Compress-Archive -Path publish\MailArch.exe -DestinationPath "dist\MailArch-$version-portable.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MailArch-windows
+          path: dist/*

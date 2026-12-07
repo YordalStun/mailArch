@@ -7,7 +7,7 @@ using MailKit.Security;
 
 namespace MailArch.Sync;
 
-internal static class Connect
+public static class Connect
 {
     public static bool IsLoopback(string host) =>
         host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || (IPAddress.TryParse(host, out var ip) && IPAddress.IsLoopback(ip));

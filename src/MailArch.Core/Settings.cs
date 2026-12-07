@@ -22,6 +22,10 @@ public sealed class AppSettings
     /// <summary>Do not download individual messages bigger than this (0 = no limit).</summary>
     public long MaxMessageBytes { get; set; }
     public bool LoadRemoteImages { get; set; }
+    /// <summary>OAuth client registrations, remembered so they are entered once.</summary>
+    public string? GoogleClientId { get; set; }
+    public string? GoogleClientSecret { get; set; }
+    public string? MicrosoftClientId { get; set; }
 
     public static string DefaultArchivePath() =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MailArch", "Archive");

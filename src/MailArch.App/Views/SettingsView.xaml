@@ -1,0 +1,138 @@
+<UserControl x:Class="MailArch.App.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <Style x:Key="Row" TargetType="Border" BasedOn="{StaticResource Card}">
+            <Setter Property="Margin" Value="0,0,0,8" />
+        </Style>
+        <Style x:Key="RowTitle" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+    </UserControl.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="24,20" MaxWidth="820" HorizontalAlignment="Left">
+            <TextBlock Text="Settings" Style="{StaticResource PageTitle}" />
+            <TextBlock Text="Changes save as you make them." Style="{StaticResource Subtle}" FontSize="14" Margin="0,4,0,16" />
+
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <ComboBox x:Name="Schedule" Width="200" SelectionChanged="Changed" />
+                        <TextBox x:Name="DailyTime" Width="80" Margin="8,0,0,0" LostFocus="DailyTime_LostFocus" ToolTip="24-hour time, for example 02:30" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Text="Backup schedule" Style="{StaticResource RowTitle}" />
+                        <TextBlock x:Name="NextRun" Style="{StaticResource Subtle}" FontSize="13" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Border Style="{StaticResource Row}">
+                <StackPanel>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Change…" Click="ChangeFolder_Click" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        <Button DockPanel.Dock="Right" Content="Open" Click="OpenFolder_Click" VerticalAlignment="Center" />
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock Text="Archive folder" Style="{StaticResource RowTitle}" />
+                            <TextBlock x:Name="ArchivePath" Style="{StaticResource Subtle}" FontSize="13" />
+                        </StackPanel>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <ComboBox DockPanel.Dock="Right" x:Name="Compression" Width="200" SelectionChanged="Changed" VerticalAlignment="Center" />
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Text="Compression" Style="{StaticResource RowTitle}" />
+                        <TextBlock Style="{StaticResource Subtle}" FontSize="13" Text="Maximum is smallest and still quick to read; the first backup takes longer. Applies to new mail." />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <ComboBox DockPanel.Dock="Right" x:Name="Parallel" Width="200" SelectionChanged="Changed" VerticalAlignment="Center" />
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Text="Accounts at once" Style="{StaticResource RowTitle}" />
+                        <TextBlock Style="{StaticResource Subtle}" FontSize="13" Text="More is faster, but some providers slow down busy connections." />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <ComboBox DockPanel.Dock="Right" x:Name="MaxSize" Width="200" SelectionChanged="Changed" VerticalAlignment="Center" />
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Text="Largest message to download" Style="{StaticResource RowTitle}" />
+                        <TextBlock Style="{StaticResource Subtle}" FontSize="13" Text="Skipped messages are listed in the backup log." />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <CheckBox DockPanel.Dock="Right" x:Name="KeepDeleted" IsChecked="True" IsEnabled="False" VerticalAlignment="Center" />
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Text="Keep mail deleted on the server" Style="{StaticResource RowTitle}" />
+                        <TextBlock Style="{StaticResource Subtle}" FontSize="13" Text="Always on. Deleted mail stays in your archive and is marked in the viewer." />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <CheckBox DockPanel.Dock="Right" x:Name="RunOnStartup" Click="Changed" VerticalAlignment="Center" />
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Text="Back up when Windows starts" Style="{StaticResource RowTitle}" />
+                        <TextBlock Style="{StaticResource Subtle}" FontSize="13" Text="Catches up if the PC was off at the scheduled time." />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <CheckBox DockPanel.Dock="Right" x:Name="StartWithWindows" Click="Changed" VerticalAlignment="Center" />
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Text="Start with Windows" Style="{StaticResource RowTitle}" />
+                        <TextBlock Style="{StaticResource Subtle}" FontSize="13" Text="Runs quietly in the tray so scheduled backups happen." />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <ComboBox DockPanel.Dock="Right" x:Name="Notify" Width="200" SelectionChanged="Changed" VerticalAlignment="Center" />
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Text="Notify me" Style="{StaticResource RowTitle}" />
+                        <TextBlock Style="{StaticResource Subtle}" FontSize="13" Text="Windows notifications when a backup finishes." />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <CheckBox DockPanel.Dock="Right" x:Name="RemoteImages" Click="Changed" VerticalAlignment="Center" />
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Text="Load remote images in the preview" Style="{StaticResource RowTitle}" />
+                        <TextBlock Style="{StaticResource Subtle}" FontSize="13" Text="Off protects your privacy: senders can't see when you open old mail." />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Border Style="{StaticResource Row}">
+                <StackPanel>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" x:Name="VerifyButton" Content="Verify archive" Click="Verify_Click" VerticalAlignment="Center" />
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock Text="Passwords and integrity" Style="{StaticResource RowTitle}" />
+                            <TextBlock Style="{StaticResource Subtle}" FontSize="13" Text="Passwords and sign-ins are encrypted to your Windows account. Verify re-reads every message and checks it against its fingerprint." />
+                        </StackPanel>
+                    </DockPanel>
+                    <ProgressBar x:Name="VerifyProgress" Height="4" Minimum="0" Maximum="1" Margin="0,10,0,0" Visibility="Collapsed" />
+                    <TextBlock x:Name="VerifyResult" Style="{StaticResource Subtle}" Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

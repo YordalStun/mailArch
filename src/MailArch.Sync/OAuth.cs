@@ -54,7 +54,7 @@ public sealed class OAuthClient(HttpClient http)
         var state = Base64Url(RandomNumberGenerator.GetBytes(16));
 
         var port = FreePort();
-        var redirect = $"http://127.0.0.1:{port}/";
+        var redirect = $"http://localhost:{port}/";
         using var listener = new HttpListener();
         listener.Prefixes.Add(redirect);
         listener.Start();

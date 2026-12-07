@@ -9,8 +9,17 @@
     <RootNamespace>MailArch.App</RootNamespace>
     <AssemblyName>MailArch</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\MailArch.ico</ApplicationIcon>
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- WinForms is only used for the tray icon; keep its names out of the WPF code. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets\MailArch.ico" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\MailArch.Core\MailArch.Core.csproj" />
     <ProjectReference Include="..\MailArch.Sync\MailArch.Sync.csproj" />

@@ -1,0 +1,129 @@
+# MailArch
+
+A Windows app that backs up every mail account you have to your own disk, on a schedule,
+and lets you read, search and export it later.
+
+- **Every provider**: Gmail, Outlook.com and Microsoft 365, Yahoo, iCloud, Proton (through
+  Proton Mail Bridge), AOL, Zoho, Fastmail, GMX, Yandex, Mail.com, and any IMAP or POP3 server.
+- **Everything is kept**: every folder, including Spam, Trash, Drafts, Sent, Archive and Gmail
+  labels, with attachments and flags. Each message is stored byte for byte, exactly as the
+  server sent it, and checked against its hash when read.
+- **Nothing is ever deleted**: mail deleted on the server stays in the archive and is marked
+  *deleted on server*.
+- **Small on disk**: messages are compressed with zstd, using a dictionary trained on each
+  account's own mail. Attachments are stored once however many messages carry them, and a
+  message found in several folders is downloaded and stored once.
+- **Viewer**: folder tree, full-text search (`from:`, `to:`, `subject:`, `filename:`,
+  `has:attachment`, `is:deleted`, `before:`, `after:`), a safe preview (no scripts, remote images
+  blocked until you allow them), headers and source, print or save as PDF.
+- **Export**: one message or thousands at once, as `.eml` files, an MBOX file, a ZIP, or just
+  the attachments.
+- **Backups page**: live progress per account, pause, resume, cancel; history of every run with
+  its log.
+- **Tray app**: runs quietly in the notification area and starts with Windows if you want.
+- **Safe secrets**: passwords and sign-in tokens are encrypted with your Windows login (DPAPI).
+
+## Install
+
+Download `MailArch-x.y.z-setup.exe` from the build artifacts and run it. It installs for your
+user only, with no admin prompt. There is also a portable `MailArch.exe` in a zip: it needs
+nothing installed. Windows 10 (1809) or later, 64-bit. The preview uses the WebView2 runtime,
+which Windows 10 and 11 already have.
+
+Your archive lives in `%LOCALAPPDATA%\MailArch\Archive` unless you choose another folder in
+Settings. Uninstalling never removes it.
+
+## Adding accounts
+
+Click **Add account** and type your address: MailArch fills in the server settings.
+
+| Provider | How to sign in |
+| --- | --- |
+| Gmail | *Sign in with Google* (see below) or an [app password](https://myaccount.google.com/apppasswords) |
+| Outlook.com, Hotmail, Microsoft 365 | *Sign in with Microsoft* (see below). Microsoft no longer accepts passwords for IMAP. |
+| Yahoo, AOL | An app password from your account's security page |
+| iCloud | An [app-specific password](https://account.apple.com) |
+| Proton | Proton Mail Bridge (see below) |
+| Zoho, Fastmail, GMX, Yandex, Mail.com | An app password, or your password if the provider allows IMAP with it |
+| Anything else | *Other (IMAP)* or *Other (POP3)* with the server details |
+
+IMAP is preferred: it sees every folder. POP3 only sees the inbox.
+
+### Sign in with Google
+
+Google requires each app that reads Gmail to have its own OAuth client. You create one once:
+
+1. Open the [Google Cloud console](https://console.cloud.google.com/), create a project.
+2. **APIs & Services → Library**: enable the **Gmail API**.
+3. **OAuth consent screen**: choose *External*, fill in the app name and your address, and add
+   yourself under *Test users*.
+4. **Credentials → Create credentials → OAuth client ID**, application type **Desktop app**.
+5. Copy the client ID and client secret into the *Your OAuth client ID* section of the account dialog.
+   MailArch remembers them for your next Google account.
+
+While the app is in *Testing*, Google asks you to sign in again every 7 days. Publishing the
+consent screen (no review is needed for personal use with your own accounts) removes that limit.
+If you would rather avoid this, use an app password instead.
+
+### Sign in with Microsoft
+
+1. Open the [Azure portal](https://portal.azure.com/) → **App registrations → New registration**.
+2. Supported account types: *Accounts in any organizational directory and personal Microsoft
+   accounts*.
+3. Redirect URI: platform **Public client/native (mobile & desktop)**, URI `http://localhost`.
+4. **API permissions → Add a permission → APIs my organization uses → Office 365 Exchange
+   Online** (for work accounts) and add `IMAP.AccessAsUser.All` and `POP.AccessAsUser.All`.
+   Personal accounts work without this step.
+5. **Authentication**: set *Allow public client flows* to **Yes**.
+6. Copy the *Application (client) ID* into the account dialog. No secret is needed.
+
+Work and school accounts: your administrator may have to allow IMAP for your mailbox.
+
+### Proton Mail
+
+Proton mail is end-to-end encrypted, so it is read through
+[Proton Mail Bridge](https://proton.me/mail/bridge), which runs on your PC:
+
+1. Install Bridge, sign in, and keep it running.
+2. In Bridge, open your account and copy the IMAP username and the Bridge password (not your
+   Proton password).
+3. In MailArch choose *Proton Mail (Bridge)*. The server is `127.0.0.1`, port `1143`, STARTTLS.
+
+Bridge must be running when a backup runs; if it is not, the backup says so and tries again
+next time.
+
+## Building
+
+Needs the .NET 10 SDK.
+
+```bash
+dotnet build MailArch.sln
+```
+
+```bash
+dotnet test tests/MailArch.Tests
+```
+
+The sync tests run against a real Dovecot server and are skipped when Dovecot is not
+installed. On Linux, install `dovecot-imapd` and `dovecot-pop3d` and run the tests as root
+(Dovecot drops to its own user).
+
+To make the single-file exe:
+
+```bash
+dotnet publish src/MailArch.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
+```
+
+The GitHub workflow in `.github/workflows/build.yml` runs the tests and builds the installer
+(Inno Setup, `installer/MailArch.iss`) and the portable zip.
+
+## How the archive is stored
+
+`archive.db` (SQLite) holds accounts, folders, message metadata, the search index and backup
+history. Message content lives in append-only pack files (`packs/pack-000001.mapk`, up to
+512 MB each). A message is split into its attachments (decoded and stored once, by SHA-256)
+and the rest, which is compressed with the account's dictionary; the split is only kept when
+putting it back together gives the original bytes exactly. Packs are flushed before the
+database commits, so a crash or power cut loses at most the message being written.
+
+Settings → **Verify archive** reads every message back and checks it against its hash.
