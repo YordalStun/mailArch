@@ -1,0 +1,50 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{44A8B3A0-2196-4589-ACEB-DDE13913BDE7}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MailArch.Core", "src\MailArch.Core\MailArch.Core.csproj", "{DF355893-E7A4-428D-BA2A-50B89D9080E2}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MailArch.Sync", "src\MailArch.Sync\MailArch.Sync.csproj", "{C2A3B0E1-300E-44B3-B16B-341B951070A3}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MailArch.App", "src\MailArch.App\MailArch.App.csproj", "{AB2CE51C-26CA-4A49-8A7E-3CAA57283913}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{B2B42748-2470-40E0-8223-CA98D327FCF3}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MailArch.Tests", "tests\MailArch.Tests\MailArch.Tests.csproj", "{CA32F44A-C588-4812-B855-CB437CF30207}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{DF355893-E7A4-428D-BA2A-50B89D9080E2}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DF355893-E7A4-428D-BA2A-50B89D9080E2}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DF355893-E7A4-428D-BA2A-50B89D9080E2}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DF355893-E7A4-428D-BA2A-50B89D9080E2}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C2A3B0E1-300E-44B3-B16B-341B951070A3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C2A3B0E1-300E-44B3-B16B-341B951070A3}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C2A3B0E1-300E-44B3-B16B-341B951070A3}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C2A3B0E1-300E-44B3-B16B-341B951070A3}.Release|Any CPU.Build.0 = Release|Any CPU
+		{AB2CE51C-26CA-4A49-8A7E-3CAA57283913}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{AB2CE51C-26CA-4A49-8A7E-3CAA57283913}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{AB2CE51C-26CA-4A49-8A7E-3CAA57283913}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{AB2CE51C-26CA-4A49-8A7E-3CAA57283913}.Release|Any CPU.Build.0 = Release|Any CPU
+		{CA32F44A-C588-4812-B855-CB437CF30207}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CA32F44A-C588-4812-B855-CB437CF30207}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CA32F44A-C588-4812-B855-CB437CF30207}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CA32F44A-C588-4812-B855-CB437CF30207}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{DF355893-E7A4-428D-BA2A-50B89D9080E2} = {44A8B3A0-2196-4589-ACEB-DDE13913BDE7}
+		{C2A3B0E1-300E-44B3-B16B-341B951070A3} = {44A8B3A0-2196-4589-ACEB-DDE13913BDE7}
+		{AB2CE51C-26CA-4A49-8A7E-3CAA57283913} = {44A8B3A0-2196-4589-ACEB-DDE13913BDE7}
+		{CA32F44A-C588-4812-B855-CB437CF30207} = {B2B42748-2470-40E0-8223-CA98D327FCF3}
+	EndGlobalSection
+EndGlobal
