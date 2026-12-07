@@ -273,7 +273,7 @@ public static class ThunderbirdControl
     {
         var file = Path.Combine(profilePath, "user.js");
         var old = File.Exists(file) ? ThunderbirdProfiles.ReadShared(file) : "";
-        var nl = old.Contains("\r\n") ? "\r\n" : Environment.NewLine;
+        var nl = old.Contains("\r\n") ? "\r\n" : old.Contains('\n') ? "\n" : Environment.NewLine; // keep the file's own line endings
         var kept = new List<string>();
         var skipping = false;
         foreach (var line in old.Replace("\r\n", "\n").Split('\n'))
