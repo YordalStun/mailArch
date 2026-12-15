@@ -25,9 +25,10 @@ public enum ProviderKind
 }
 
 /// <summary>What to do with a forwarded message that carries other emails as attachments.</summary>
+/// <summary>What to do with mail that came through no mailbox in <see cref="ReceiverOptions.Sources"/>.</summary>
 public enum UnwrapMode
 {
-    /// <summary>Unwrap only when the wrapper was made by your own forwarding rule (see <see cref="ReceiverOptions.ForwardedFrom"/>).</summary>
+    /// <summary>Unwrap only when an Outlook inbox rule stamped the wrapper as made by its own mailbox.</summary>
     Automatic = 0,
     /// <summary>Always keep exactly what arrived.</summary>
     Never = 1,
@@ -35,14 +36,55 @@ public enum UnwrapMode
     Always = 2,
 }
 
-/// <summary>Settings for <see cref="ProviderKind.ForwardReceiver"/> accounts. One account per receiving address.</summary>
+/// <summary>How one mailbox forwards to the receiver, which decides whether attached emails are unwrapped.</summary>
+public enum ForwardStyle
+{
+    /// <summary>Decide per message: unwrap a wrapper the mailbox made that carries only emails; keep everything else.</summary>
+    Auto = 0,
+    /// <summary>The mailbox forwards as attachment: unwrap every wrapper it made, keeping the wrapper too if it has other files.</summary>
+    AsAttachment = 1,
+    /// <summary>The mailbox forwards or redirects the original: keep exactly what arrives, attached emails and all.</summary>
+    AsIs = 2,
+}
+
+/// <summary>One of your mailboxes that forwards to a receiver address.</summary>
+public sealed class ForwardSource
+{
+    public string Address { get; set; } = "";
+    /// <summary>Shown as the folder name; the address when empty.</summary>
+    public string Name { get; set; } = "";
+    public ForwardStyle Style { get; set; }
+    public string DisplayName => Name.Trim().Length > 0 ? Name.Trim() : Address;
+}
+
+/// <summary>Settings for <see cref="ProviderKind.ForwardReceiver"/> accounts. One account per receiving address;
+/// any number of mailboxes can forward to it, each handled its own way.</summary>
 public sealed class ReceiverOptions
 {
-    /// <summary>Your own mailbox addresses that forward to this address. A forward-as-attachment from one of them is unwrapped.</summary>
+    /// <summary>The mailboxes forwarding to this address. MailArch recognises each message's mailbox from the
+    /// headers the forwarding service adds, and handles it by that mailbox's <see cref="ForwardStyle"/>.</summary>
+    public List<ForwardSource> Sources { get; set; } = new();
+    /// <summary>Older settings: addresses only. Read as <see cref="Sources"/> with the style <see cref="Unwrap"/> implies.</summary>
     public List<string> ForwardedFrom { get; set; } = new();
+    /// <summary>Mail from no listed mailbox.</summary>
     public UnwrapMode Unwrap { get; set; } = UnwrapMode.Automatic;
+    /// <summary>File each mailbox's mail in a folder of its own (mail from no listed mailbox goes to Inbox).</summary>
+    public bool FolderPerSource { get; set; } = true;
+    /// <summary>Add a mailbox to <see cref="Sources"/> the first time mail arrives through it.</summary>
+    public bool AddNewSources { get; set; } = true;
     /// <summary>Leave messages on Cloudflare after archiving them (by default they are deleted there once archived).</summary>
     public bool KeepOnReceiver { get; set; }
+
+    /// <summary><see cref="Sources"/> plus any older address-only entries.</summary>
+    public List<ForwardSource> AllSources()
+    {
+        var all = Sources.Where(x => x.Address.Trim().Length > 0).ToList();
+        var legacy = Unwrap switch { UnwrapMode.Never => ForwardStyle.AsIs, UnwrapMode.Always => ForwardStyle.AsAttachment, _ => ForwardStyle.Auto };
+        foreach (var a in ForwardedFrom.Select(x => x.Trim()).Where(x => x.Length > 0))
+            if (!all.Any(x => string.Equals(x.Address.Trim(), a, StringComparison.OrdinalIgnoreCase)))
+                all.Add(new ForwardSource { Address = a.ToLowerInvariant(), Style = legacy });
+        return all;
+    }
 }
 
 public static class ProviderKindExtensions

@@ -4,7 +4,7 @@
   What it does, in order:
     1. Makes sure Node.js is installed (Cloudflare's "wrangler" tool runs on it); offers to install it with winget.
     2. Signs you in to Cloudflare in your browser (wrangler login).
-    3. Creates the storage bucket "mailarch-mail" (free R2 storage; skipped if it exists).
+    3. Creates the storage "mailarch-inbox" (free Workers KV; reused if it exists) and puts its id in wrangler.toml.
     4. Uploads the receiver (worker.js) as the Worker "mailarch-receiver".
     5. Creates a new random access token and stores it in the Worker as the secret API_TOKEN.
     6. Writes the receiver's address and token to -OutFile, where MailArch picks them up.
@@ -35,7 +35,7 @@ function Fail($text) {
 function Npx { & npx.cmd --yes $wrangler @args | Out-Host; return $LASTEXITCODE }
 
 Write-Host "MailArch Forward Receiver setup" -ForegroundColor White
-Write-Host "Nothing is charged: Workers, R2 (up to 10 GB) and Email Routing are free on Cloudflare."
+Write-Host "Nothing is charged and no card is needed: Workers, Workers KV and Email Routing are free on Cloudflare."
 
 # 1. Node.js
 Step "Checking for Node.js"
@@ -59,17 +59,31 @@ if ($LASTEXITCODE -ne 0) {
 & npx.cmd --yes $wrangler whoami
 
 # 3. Storage
-Step "Creating the storage bucket"
-$out = & npx.cmd --yes $wrangler r2 bucket create mailarch-mail 2>&1 | Out-String
-if ($LASTEXITCODE -ne 0 -and $out -notmatch "already exists|already own") {
-    Write-Host $out
-    if ($out -match "R2|enable|subscription|payment") {
-        Write-Host "R2 may need to be turned on once in the dashboard (it stays free up to 10 GB)." -ForegroundColor Yellow
-        Start-Process "https://dash.cloudflare.com/?to=/:account/r2/overview"
-    }
-    Fail "Could not create the bucket. Turn on R2 in the Cloudflare dashboard if asked, then run this again."
+Step "Creating the mail storage"
+$kvName = "mailarch-inbox"
+function Find-Namespace {
+    $text = & npx.cmd --yes $wrangler kv namespace list 2>$null | Out-String
+    $start = $text.IndexOf('['); $end = $text.LastIndexOf(']')
+    if ($start -lt 0 -or $end -lt $start) { return $null }
+    try { $list = $text.Substring($start, $end - $start + 1) | ConvertFrom-Json } catch { return $null }
+    # wrangler 4 keeps the name as given; older versions put the Worker's name in front.
+    return @($list | Where-Object { $_.title -eq $kvName -or $_.title -like "*-$kvName" -or $_.title -like "*_$kvName" })[0]
 }
-Write-Host "Bucket mailarch-mail is ready."
+$ns = Find-Namespace
+if (-not $ns) {
+    $out = & npx.cmd --yes $wrangler kv namespace create $kvName 2>&1 | Out-String
+    Write-Host $out
+    $ns = Find-Namespace
+    if (-not $ns) {
+        $id = ([regex]::Match($out, '[0-9a-f]{32}')).Value
+        if (-not $id) { Fail "Could not create the storage (see above). Run this again; if it keeps failing, create a KV namespace named $kvName in the Cloudflare dashboard (Storage & Databases > KV)." }
+        $ns = [pscustomobject]@{ id = $id; title = $kvName }
+    }
+}
+$toml = Get-Content -LiteralPath "wrangler.toml" -Raw
+$toml = [regex]::Replace($toml, '(?m)^id = "[^"]*"', "id = `"$($ns.id)`"")
+[IO.File]::WriteAllText((Join-Path $PSScriptRoot "wrangler.toml"), $toml, (New-Object Text.UTF8Encoding $false))  # no BOM
+Write-Host "Storage $($ns.title) is ready."
 
 # 4. Upload
 Step "Uploading the receiver"

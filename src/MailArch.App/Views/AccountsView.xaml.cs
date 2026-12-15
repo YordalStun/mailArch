@@ -21,7 +21,12 @@ public sealed class AccountRow : Observable
         AuthKind.OAuthMicrosoft => "Microsoft sign-in",
         _ when Account.Provider == ProviderKind.ProtonBridge => $"Bridge on {Account.Host}:{Account.Port}",
         _ when Account.Provider == ProviderKind.Thunderbird => "Through Thunderbird",
-        _ when Account.Provider == ProviderKind.ForwardReceiver => "Forwarded, collected from Cloudflare",
+        _ when Account.Provider == ProviderKind.ForwardReceiver => (Account.Receiver?.AllSources().Count ?? 0) switch
+        {
+            0 => "Forwarded, collected from Cloudflare",
+            1 => $"Forwarded from {Account.Receiver!.AllSources()[0].DisplayName}, collected from Cloudflare",
+            var n => $"Forwarded from {n} mailboxes, collected from Cloudflare",
+        },
         _ when Account.Provider == ProviderKind.LocalFolder => "Imported from " + Account.Local?.Path,
         _ => "App password",
     };

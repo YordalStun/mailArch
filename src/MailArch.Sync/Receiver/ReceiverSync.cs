@@ -28,17 +28,22 @@ public sealed class ReceiverSync(MailArchive archive, SyncOptions options, HttpC
         p.Folder = "Inbox";
         p.Total = items.Count;
         p.Detail = items.Count == 0 ? "Nothing new" : "Collecting";
-        var f = archive.UpsertFolder(account.Id, "INBOX", "Inbox", FolderRole.Inbox);
-        var known = archive.GetRemoteKeyFlags(f.Id);
+        var inbox = archive.UpsertFolder(account.Id, "INBOX", "Inbox", FolderRole.Inbox);
+        // Collected mail can sit in any of this account's folders (one per forwarding mailbox).
+        var known = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var folder in archive.GetFolders(account.Id).Append(inbox).DistinctBy(x => x.Id))
+            known.UnionWith(archive.GetRemoteKeyFlags(folder.Id).Keys);
+        var folders = new Dictionary<string, Folder>(StringComparer.Ordinal) { ["INBOX"] = inbox };
         run.Log($"{account.Name}: {items.Count:N0} message{(items.Count == 1 ? "" : "s")} waiting on the receiver for {account.Email}");
 
         var toDelete = new List<string>();
         int unwrapped = 0, inline = 0;
+        var added = new List<ForwardSource>();
         foreach (var item in items)
         {
             await options.Pause.WaitAsync(ct);
             ct.ThrowIfCancellationRequested();
-            if (known.ContainsKey(item.Key))
+            if (known.Contains(item.Key))
             {
                 // Archived earlier but not yet removed from Cloudflare (or kept there on purpose).
                 if (!o.KeepOnReceiver) toDelete.Add(item.Key);
@@ -53,10 +58,29 @@ public sealed class ReceiverSync(MailArchive archive, SyncOptions options, HttpC
             }
 
             var raw = await client.GetRawAsync(item.Key, ct);
+            if (raw == null)
+            {
+                // Deleted already (KV lists a removed key for up to a minute); nothing to archive.
+                p.Done++;
+                continue;
+            }
             Interlocked.Add(ref p.BytesDownloaded, raw.Length);
-            var c = ForwardClassifier.Classify(raw, o);
+            var c = ForwardClassifier.Classify(raw, o, item.From, account.Email);
             if (c.Kind == ForwardKind.Unwrapped) unwrapped++;
             if (c.Kind == ForwardKind.InlineForward) inline++;
+
+            var source = c.Source;
+            if (source == null && c.Mailbox != null && o.AddNewSources)
+            {
+                // First mail through a new mailbox: list it, so it gets a folder and can be given its own handling.
+                source = new ForwardSource { Address = c.Mailbox };
+                o.Sources.Add(source);
+                added.Add(source);
+                account.Receiver = o;
+                archive.SaveAccount(account);
+            }
+            var f = Target(source);
+            p.Folder = f.Name;
 
             for (var i = 0; i < c.Messages.Count; i++)
             {
@@ -66,6 +90,7 @@ public sealed class ReceiverSync(MailArchive archive, SyncOptions options, HttpC
                 else Interlocked.Increment(ref p.Linked);
                 Interlocked.Add(ref p.BytesWritten, r.BytesWritten);
             }
+            known.Add(item.Key);
             if (!o.KeepOnReceiver) toDelete.Add(item.Key);
             p.Done++;
 
@@ -74,14 +99,29 @@ public sealed class ReceiverSync(MailArchive archive, SyncOptions options, HttpC
         }
         await CommitAndDeleteAsync(client, toDelete, ct);
 
-        f.LastSync = DateTimeOffset.UtcNow;
-        archive.SaveFolderState(f);
+        foreach (var f in folders.Values)
+        {
+            f.LastSync = DateTimeOffset.UtcNow;
+            archive.SaveFolderState(f);
+        }
         archive.Checkpoint();
         p.FolderIndex = 1;
+        foreach (var a in added)
+            run.Log($"{account.Name}: mail now also arrives through {a.Address}; added it to this account's mailboxes. " +
+                    "Edit the account to name it or choose how it forwards.");
         if (unwrapped > 0) run.Log($"{account.Name}: {unwrapped:N0} forwarded-as-attachment message{(unwrapped == 1 ? "" : "s")} unwrapped to the original email.");
         if (inline > 0)
             run.Log($"{account.Name}: {inline:N0} message{(inline == 1 ? " was" : "s were")} forwarded inline (FW:), so only a quoted copy arrived. " +
                     "Change the forwarding rule to Redirect or Forward as attachment to archive originals.");
+
+        Folder Target(ForwardSource? src)
+        {
+            if (src == null || !o.FolderPerSource) return inbox;
+            var path = "from/" + src.Address.Trim().ToLowerInvariant();
+            if (!folders.TryGetValue(path, out var folder))
+                folders[path] = folder = archive.UpsertFolder(account.Id, path, src.DisplayName, FolderRole.None);
+            return folder;
+        }
     }
 
     private async Task CommitAndDeleteAsync(ReceiverClient client, List<string> keys, CancellationToken ct)

@@ -1,24 +1,32 @@
-// Tests for worker.js with an in-memory stand-in for R2. Run: node --test receiver/cloudflare/worker.test.mjs
+// Tests for worker.js with an in-memory stand-in for Workers KV. Run: node --test receiver/cloudflare/worker.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker, { isAllowed } from "./worker.js";
+import worker, { isAllowed, fitMetadata } from "./worker.js";
 
-class FakeR2 {
-  constructor() { this.map = new Map(); }
-  async put(key, value, opts) { this.map.set(key, { body: new Uint8Array(value), size: value.byteLength, uploaded: new Date(), customMetadata: opts?.customMetadata }); }
-  async get(key) { const o = this.map.get(key); return o ? { body: o.body } : null; }
-  async delete(keys) { for (const k of [].concat(keys)) this.map.delete(k); }
+class FakeKV {
+  constructor() { this.map = new Map(); this.deletes = 0; }
+  async put(key, value, opts) {
+    const meta = opts?.metadata;
+    if (meta && new TextEncoder().encode(JSON.stringify(meta)).length > 1024) throw new Error("metadata too large");
+    this.map.set(key, { body: new Uint8Array(value), metadata: meta });
+  }
+  async get(key, opts) {
+    const o = this.map.get(key);
+    if (!o) return null;
+    return opts?.type === "stream" ? new Blob([o.body]).stream() : new TextDecoder().decode(o.body);
+  }
+  async delete(key) { if (typeof key !== "string") throw new Error("KV deletes one key"); this.deletes++; this.map.delete(key); }
   async list({ prefix = "", cursor, limit = 1000 }) {
     const all = [...this.map.keys()].filter((k) => k.startsWith(prefix)).sort();
     const start = cursor ? Number(cursor) : 0;
     const page = all.slice(start, start + limit);
-    const truncated = start + limit < all.length;
-    return { objects: page.map((k) => ({ key: k, ...this.map.get(k) })), truncated, cursor: truncated ? String(start + limit) : undefined };
+    const done = start + limit >= all.length;
+    return { keys: page.map((k) => ({ name: k, metadata: this.map.get(k).metadata })), list_complete: done, cursor: done ? undefined : String(start + limit) };
   }
 }
 
 const TOKEN = "t0ken-that-is-long-enough-1234";
-const env = () => ({ MAIL: new FakeR2(), API_TOKEN: TOKEN + "\r\n", ALLOWED: "" });
+const env = () => ({ INBOX: new FakeKV(), API_TOKEN: TOKEN + "\r\n", ALLOWED: "" });
 
 function email(to, raw, from = "sender@example.net") {
   const bytes = new TextEncoder().encode(raw);
@@ -53,7 +61,7 @@ test("stores each message byte for byte, filed by recipient", async () => {
 
   const del = await (await api(e, "/api/delete", { method: "POST", body: JSON.stringify({ keys: [list.items[0].key, "not-mail"] }) })).json();
   assert.equal(del.deleted, 1);
-  assert.equal(e.MAIL.map.size, 1);
+  assert.equal(e.INBOX.map.size, 1);
 });
 
 test("the API refuses a wrong, missing or unset token", async () => {
@@ -90,7 +98,7 @@ test("allow list and size limit reject at the door", async () => {
   const m = email("stranger@d.com", "Subject: hi\r\n\r\n");
   await worker.email(m, e);
   assert.equal(m.rejected, "Unknown address");
-  assert.equal(e.MAIL.map.size, 0);
+  assert.equal(e.INBOX.map.size, 0);
 
   const big = email("me@d.com", "Subject: big\r\n\r\n");
   Object.defineProperty(big, "rawSize", { value: 26 * 1024 * 1024 });
@@ -102,4 +110,15 @@ test("the page script parses", async () => {
   const page = await (await worker.fetch(new Request("https://r/"), env())).text();
   const script = /<script>([\s\S]*)<\/script>/.exec(page)[1];
   assert.doesNotThrow(() => new Function(script));
+});
+
+test("long subjects are cut to fit KV's 1 KB metadata limit", async () => {
+  const e = env();
+  const long = "é".repeat(2000);
+  await worker.email(email("a@x.com", "Subject: " + long + "\r\n\r\nx"), e);
+  const list = await (await api(e, "/api/list")).json();
+  assert.equal(list.items.length, 1);
+  assert.ok(list.items[0].subject.length > 50 && long.startsWith(list.items[0].subject));
+  assert.ok(list.items[0].size > 0);
+  assert.ok(new TextEncoder().encode(JSON.stringify(fitMetadata({ subject: long }))).length <= 1000);
 });

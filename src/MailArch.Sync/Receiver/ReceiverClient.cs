@@ -68,18 +68,23 @@ public sealed class ReceiverClient
         return all.OrderBy(i => i.Received ?? i.Uploaded ?? DateTimeOffset.MinValue).ThenBy(i => i.Key, StringComparer.Ordinal).ToList();
     }
 
-    public async Task<byte[]> GetRawAsync(string key, CancellationToken ct)
+    /// <summary>The message's bytes, or null when it is gone. Workers KV can still list a key for up
+    /// to a minute after it was deleted, so a listed message that is missing is not an error.</summary>
+    public async Task<byte[]?> GetRawAsync(string key, CancellationToken ct)
     {
         using var req = Request(HttpMethod.Get, "api/raw?key=" + Uri.EscapeDataString(key));
         using var res = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (res.StatusCode == HttpStatusCode.NotFound
+            && res.Content.Headers.ContentType?.MediaType == "application/json") return null;
         await Check(res, ct);
         return await res.Content.ReadAsByteArrayAsync(ct);
     }
 
     public async Task DeleteAsync(IReadOnlyList<string> keys, CancellationToken ct)
     {
-        for (var i = 0; i < keys.Count; i += 1000)
-            await SendAsync<object>(HttpMethod.Post, "api/delete", new { keys = keys.Skip(i).Take(1000).ToArray() }, ct);
+        // The Worker deletes from KV one key at a time, so it takes at most 100 per request.
+        for (var i = 0; i < keys.Count; i += 100)
+            await SendAsync<object>(HttpMethod.Post, "api/delete", new { keys = keys.Skip(i).Take(100).ToArray() }, ct);
     }
 
     private sealed record ListPage(

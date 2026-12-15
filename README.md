@@ -152,16 +152,16 @@ Cloudflare Email Worker in `receiver/cloudflare/`; it works with any domain.
 
 1. In MailArch: **Add account → Forwarded to my domain (Cloudflare) → Set up on Cloudflare**. A
    window opens and does the work with Cloudflare's own tool, wrangler: it installs Node.js if
-   needed (asks first), signs you in to Cloudflare in your browser, creates the storage bucket,
-   uploads the receiver, and creates a random access token. The receiver's address and token
+   needed (asks first), signs you in to Cloudflare in your browser, creates the storage (a
+   Workers KV namespace, `mailarch-inbox`), uploads the receiver, and creates a random access token. The receiver's address and token
    then fill in by themselves.
 2. In the Cloudflare page it opens: **Email → Email Routing**, turn it on for your domain (let it
    add the DNS records), then **Routing rules → Catch-all address → Send to a Worker →
    mailarch-receiver**.
 3. Back in MailArch, enter an address at your domain for this account, for example
-   `gmail@yourdomain.com`, and the address(es) of your own mailbox that will forward to it.
-   Use a different address per mailbox; each becomes its own account. More addresses later
-   need no setup: the receiver is reused.
+   `archive@yourdomain.com`. One address can take all your mailboxes (see below); use one
+   address per mailbox only if you want them as separate accounts. More addresses later need
+   no setup: the receiver is reused.
 4. Set up forwarding in the provider (the dialog has the steps). Gmail first sends a
    confirmation code to the new address: **Show the latest message** displays it.
 
@@ -169,20 +169,42 @@ Without the app: `cd receiver/cloudflare` and run `powershell -File setup.ps1`, 
 `npx wrangler deploy` and `npx wrangler secret put API_TOKEN` yourself. The receiver also
 has a web page (its `https://…workers.dev` address) listing what has arrived, using the same token.
 
+**Free limits.** Mail waits in Workers KV, which is free without a card: about 1,000 new
+messages a day across all addresses, messages up to 25 MB, and 1 GB waiting at a time (MailArch
+removes mail once it is archived, so it rarely holds much). Past the daily limit new mail
+cannot be stored until midnight UTC, so it may be delayed or bounced. (R2, Cloudflare's
+other storage, is not used, as it asks for a payment card.)
+
+**Several mailboxes, one address.** Each receiver account keeps a list of the mailboxes that
+forward to it, and recognises which one each message came through from the headers the
+providers add: Outlook's inbox-rule stamp, Gmail's `X-Forwarded-For` and `Delivered-To`,
+`Resent-From` from redirects, and Gmail's `+caf_` sender address. A mailbox is added to the
+list by itself the first time its mail arrives (or click **Find them for me**), and each one
+gets its own folder. For each mailbox you choose how it forwards:
+
+| Setting | Use it when | What happens |
+|---|---|---|
+| Work it out per email (default) | Almost always | Rules below, message by message |
+| As attachment: unwrap | The mailbox forwards everything as attachment | Every wrapper the mailbox made is unwrapped, even with other files on it (the wrapper is then kept too) |
+| Normally: keep as it arrives | The mailbox auto-forwards or redirects | Nothing is unwrapped |
+
+So Outlook can forward as attachment and Gmail forward normally into the same address, each
+handled its own way. Mail that came through none of the listed mailboxes goes to Inbox.
+
 **Plain forward or forwarded attachment?** Each message is checked when it is collected:
 
 - A normal auto-forward or redirect delivers the **original message** with a few delivery
   headers added on top. It is archived as it arrived.
 - A **forward as attachment** arrives as a wrapper from you with the original attached. If the
-  wrapper was sent from one of the addresses you listed as forwarding to this account (or
-  carries Outlook's inbox-rule stamp), and it has no attachments other than emails, MailArch
-  archives the attached email(s), cut out byte for byte, instead of the wrapper.
+  wrapper was sent from one of this account's mailboxes (or carries Outlook's inbox-rule
+  stamp), and it has no attachments other than emails, MailArch archives the attached
+  email(s), cut out byte for byte, instead of the wrapper.
 - An email **someone else** sent you with an email attached (a colleague's "forward as
   attachment" that your auto-forward passed on) is not from you, so it is kept whole.
 - An inline **"FW:"** from you only contains a quoted copy; it is kept, and the backup log
   suggests switching the rule to *Redirect* or *Forward as attachment*.
 
-Each account can instead always keep what arrived, or always unwrap.
+Someone else's email that has an email attached is never unwrapped, whatever the setting.
 
 **What forwarding cannot give you**: mail from before forwarding was turned on, sent mail,
 drafts, folders and labels, read/flag state, and usually spam (providers do not forward it).

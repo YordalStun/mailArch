@@ -13,7 +13,10 @@ public enum ForwardKind
     InlineForward,
 }
 
-public sealed record ClassifiedMail(ForwardKind Kind, IReadOnlyList<byte[]> Messages, string? ForwardedBy, string Reason);
+/// <param name="Source">The listed mailbox it came through, if any.</param>
+/// <param name="Mailbox">The mailbox it came through as the headers tell it, listed or not.</param>
+public sealed record ClassifiedMail(ForwardKind Kind, IReadOnlyList<byte[]> Messages, string? ForwardedBy, string Reason,
+    ForwardSource? Source = null, string? Mailbox = null);
 
 /// <summary>
 /// Decides whether a message that reached the forward receiver is the original email (a normal
@@ -26,7 +29,9 @@ public static class ForwardClassifier
     /// <summary>Exchange / Outlook.com put this on messages made by an inbox rule; its value is the mailbox owner.</summary>
     public const string ExchangeRuleHeader = "X-MS-Exchange-Inbox-Rules-Loop";
 
-    public static ClassifiedMail Classify(byte[] raw, ReceiverOptions options)
+    /// <param name="envelopeFrom">The SMTP sender Cloudflare saw (the receiver's "from"); it often names the forwarding mailbox.</param>
+    /// <param name="receivingAddress">This receiver address, never taken for a forwarding mailbox.</param>
+    public static ClassifiedMail Classify(byte[] raw, ReceiverOptions options, string? envelopeFrom = null, string? receivingAddress = null)
     {
         MimeMessage message;
         List<byte[]> attached;
@@ -40,34 +45,103 @@ public static class ForwardClassifier
             return new ClassifiedMail(ForwardKind.Original, [raw], null, "Not a well-formed email; kept exactly as received.");
         }
 
-        var from = message.From.Mailboxes.FirstOrDefault()?.Address?.Trim().ToLowerInvariant();
-        var owners = new HashSet<string>(options.ForwardedFrom.Select(a => a.Trim().ToLowerInvariant()).Where(a => a.Length > 0));
-        var ruleOwner = message.Headers[ExchangeRuleHeader]?.Trim().ToLowerInvariant();
-        // Made by you: sent from one of your own addresses, or stamped by an Outlook inbox rule as yours.
-        var byOwner = from != null && (owners.Contains(from) || (ruleOwner != null && ruleOwner == from));
+        var sources = options.AllSources();
+        var from = Norm(message.From.Mailboxes.FirstOrDefault()?.Address);
+        var ruleOwner = Norm(message.Headers[ExchangeRuleHeader]);
+        var candidates = Candidates(message, envelopeFrom, receivingAddress);
+        var source = candidates.Select(c => sources.FirstOrDefault(x => Norm(x.Address) == c)).FirstOrDefault(x => x != null)
+                     // A wrapper you sent by hand from a listed address carries no forwarding headers.
+                     ?? sources.FirstOrDefault(x => Norm(x.Address) == from);
+        var mailbox = source != null ? Norm(source.Address) : candidates.FirstOrDefault();
 
-        switch (options.Unwrap)
+        // Made by the mailbox itself (a wrapper, not someone else's email passing through it).
+        var madeByMailbox = from != null && ((ruleOwner != null && ruleOwner == from) || sources.Any(x => Norm(x.Address) == from));
+        var by = source?.DisplayName ?? from;
+
+        ClassifiedMail Keep(string reason, ForwardKind kind = ForwardKind.Original) => new(kind, [raw], kind == ForwardKind.Original ? null : from, reason, source, mailbox);
+        ClassifiedMail Unwrap(string reason, bool keepWrapper = false) =>
+            new(ForwardKind.Unwrapped, keepWrapper ? [raw, .. attached] : attached, from, reason, source, mailbox);
+
+        var style = source?.Style ?? options.Unwrap switch
         {
-            case UnwrapMode.Never:
-                return new ClassifiedMail(ForwardKind.Original, [raw], null, "Unwrapping is off for this address.");
-            case UnwrapMode.Always when attached.Count > 0:
-                return new ClassifiedMail(ForwardKind.Unwrapped, attached, from, $"{attached.Count} attached email(s) unwrapped (always unwrap).");
+            UnwrapMode.Never => ForwardStyle.AsIs,
+            UnwrapMode.Always => ForwardStyle.AsAttachment,
+            _ => ForwardStyle.Auto,
+        };
+
+        if (style == ForwardStyle.AsIs)
+            return Keep(source != null ? $"{by} is set to keep mail exactly as it arrives." : "Unwrapping is off for unlisted senders.");
+
+        // "Always unwrap" for unlisted senders keeps its old meaning: any attached email.
+        if (source == null && options.Unwrap == UnwrapMode.Always && attached.Count > 0)
+            return Unwrap($"{attached.Count} attached email(s) unwrapped (always unwrap).", otherAttachments);
+
+        if (attached.Count > 0 && madeByMailbox)
+        {
+            if (!otherAttachments)
+                return Unwrap($"Forwarded as attachment by {by}; {attached.Count} attached email(s) archived.");
+            if (style == ForwardStyle.AsAttachment)
+                return Unwrap($"Forwarded as attachment by {by} with other files; the wrapper and {attached.Count} attached email(s) archived.", keepWrapper: true);
+            return Keep("From you with attached emails and other files: kept whole, since it looks like a message you wrote.");
         }
 
-        if (attached.Count > 0 && byOwner && !otherAttachments)
-            return new ClassifiedMail(ForwardKind.Unwrapped, attached, from,
-                $"Forwarded as attachment by {from}; {attached.Count} attached email(s) archived.");
+        if (madeByMailbox && attached.Count == 0 && IsForwardSubject(message.Subject))
+            return Keep($"Inline forward (FW:) from {by}: the original is only quoted inside it. Set the rule to Redirect or Forward as attachment to get originals.",
+                ForwardKind.InlineForward);
 
-        if (attached.Count > 0 && byOwner)
-            return new ClassifiedMail(ForwardKind.Original, [raw], null,
-                "From you with attached emails and other files: kept whole, since it looks like a message you wrote.");
+        return Keep(attached.Count > 0 ? "Not sent by you, so its attached emails are part of the message." : "Original message.");
+    }
 
-        if (byOwner && attached.Count == 0 && IsForwardSubject(message.Subject))
-            return new ClassifiedMail(ForwardKind.InlineForward, [raw], from,
-                "Inline forward (FW:) from you: the original is only quoted inside it. Set the rule to Redirect or Forward as attachment to get originals.");
+    /// <summary>
+    /// Addresses the message says it was forwarded through, most telling first: Outlook's inbox-rule
+    /// stamp, Gmail's X-Forwarded-For, Resent-From (redirects), Delivered-To / X-Original-To (where it
+    /// was delivered before being passed on), then the SMTP sender with Gmail's "+caf_" tag removed.
+    /// </summary>
+    public static List<string> Candidates(MimeMessage message, string? envelopeFrom, string? receivingAddress)
+    {
+        var list = new List<string>();
+        var me = Norm(receivingAddress);
+        var myDomain = me?[(me.IndexOf('@') + 1)..];
+        void Add(string? v)
+        {
+            if (string.IsNullOrWhiteSpace(v)) return;
+            foreach (var part in v.Split([' ', ',', ';', '\t'], StringSplitOptions.RemoveEmptyEntries))
+            {
+                var a = Norm(part.Trim('<', '>', '"'));
+                if (a == null || !a.Contains('@') || a == me) continue;
+                if (myDomain != null && a.EndsWith("@" + myDomain, StringComparison.Ordinal)) continue;
+                if (!list.Contains(a)) list.Add(a);
+            }
+        }
+        foreach (var h in message.Headers)
+            if (h.Field.Equals(ExchangeRuleHeader, StringComparison.OrdinalIgnoreCase)) Add(h.Value);
+        var xff = message.Headers["X-Forwarded-For"];
+        if (xff != null) Add(xff.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault());
+        foreach (var m in message.ResentFrom.Mailboxes.Concat(message.ResentSender != null ? [message.ResentSender] : []))
+            Add(m.Address);
+        foreach (var h in message.Headers)
+            if (h.Field.Equals("Delivered-To", StringComparison.OrdinalIgnoreCase) || h.Field.Equals("X-Original-To", StringComparison.OrdinalIgnoreCase))
+                Add(h.Value);
+        Add(UntagEnvelope(envelopeFrom));
+        return list;
+    }
 
-        return new ClassifiedMail(ForwardKind.Original, [raw], null,
-            attached.Count > 0 ? "Not sent by you, so its attached emails are part of the message." : "Original message.");
+    /// <summary>me+caf_=dest=x.com@gmail.com → me@gmail.com. SRS addresses (SRS0=…) name the original sender, not the mailbox.</summary>
+    private static string? UntagEnvelope(string? s)
+    {
+        var a = Norm(s);
+        if (a == null || a.StartsWith("srs0=", StringComparison.Ordinal) || a.StartsWith("srs1=", StringComparison.Ordinal)) return null;
+        var at = a.LastIndexOf('@');
+        if (at <= 0) return null;
+        var local = a[..at];
+        var plus = local.IndexOf("+caf_", StringComparison.Ordinal);
+        return plus > 0 ? local[..plus] + a[at..] : null; // only Gmail's tag says "forwarded by this mailbox"
+    }
+
+    private static string? Norm(string? a)
+    {
+        var s = a?.Trim().Trim('<', '>').ToLowerInvariant();
+        return string.IsNullOrEmpty(s) ? null : s;
     }
 
     private static bool IsForwardSubject(string? subject)

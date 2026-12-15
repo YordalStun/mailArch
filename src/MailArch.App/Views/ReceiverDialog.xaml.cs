@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
@@ -27,6 +29,7 @@ public partial class ReceiverDialog : Window
         "Forwarding only sends new incoming mail from the day you turn it on, not older mail, sent mail or folders.";
 
     private readonly Account? _existing;
+    private readonly ObservableCollection<SourceRow> _sources = new();
     private string _autoName = "";
     private DispatcherTimer? _setupWatch;
 
@@ -44,7 +47,10 @@ public partial class ReceiverDialog : Window
         var o = existing?.Receiver ?? new ReceiverOptions();
         UnwrapChoice.SelectedIndex = (int)o.Unwrap;
         KeepOnReceiver.IsChecked = o.KeepOnReceiver;
-        ForwardedFrom.Text = string.Join(", ", o.ForwardedFrom);
+        FolderPerSource.IsChecked = o.FolderPerSource;
+        AddNewSources.IsChecked = o.AddNewSources;
+        foreach (var src in o.AllSources()) _sources.Add(new SourceRow(src));
+        SourcesGrid.ItemsSource = _sources;
 
         // Reuse the receiver of this or another receiver account, so a second address needs no setup.
         var source = existing ?? AppHost.Archive.GetAccounts().LastOrDefault(a => a.Provider == ProviderKind.ForwardReceiver);
@@ -205,6 +211,11 @@ public partial class ReceiverDialog : Window
                 return;
             }
             var raw = await c.GetRawAsync(last.Key, CancellationToken.None);
+            if (raw == null)
+            {
+                TestResult.Text = "That message was removed a moment ago; try again in a minute.";
+                return;
+            }
             var m = MimeMessage.Load(new MemoryStream(raw));
             var text = $"To: {last.To}\nFrom: {m.From}\nDate: {m.Date:f}\nSubject: {m.Subject}\n\n{m.TextBody ?? Core.Storage.MessageText.HtmlToText(m.HtmlBody ?? "")}";
             new TextWindow("Latest message for " + (last.To ?? "the receiver"), text) { Owner = this }.Show();
@@ -223,6 +234,89 @@ public partial class ReceiverDialog : Window
         TestResult.Text = "Testing…";
         try { TestResult.Text = await AccountDialog.TestAsync(a); }
         finally { TestButton.IsEnabled = true; }
+    }
+
+    // ───────────────────────── mailboxes ─────────────────────────
+
+    /// <summary>Reads the mail waiting for this address and lists the mailboxes it came through, with a suggested way to handle each.</summary>
+    private async void FindSources_Click(object sender, RoutedEventArgs e)
+    {
+        var c = Client(out var error);
+        if (c == null) { SourcesResult.Text = error; return; }
+        var address = Address.Text.Trim().ToLowerInvariant();
+        if (address.Length == 0) { SourcesResult.Text = "Enter the address this account collects first (step 2)."; return; }
+        SourcesResult.Text = "Looking at the waiting mail…";
+        try
+        {
+            var items = await c.ListAsync(address, CancellationToken.None);
+            var found = new Dictionary<string, (int count, int wrapped)>();
+            var known = new ReceiverOptions { Sources = _sources.Select(r => r.ToSource()).ToList() };
+            foreach (var item in items.TakeLast(40)) // newest 40 are plenty, and keep Cloudflare's free reads low
+            {
+                var raw = await c.GetRawAsync(item.Key, CancellationToken.None);
+                if (raw == null) continue;
+                var r = ForwardClassifier.Classify(raw, known, item.From, address);
+                var mailbox = r.Mailbox ?? (r.Kind != ForwardKind.Original ? r.ForwardedBy : null);
+                if (mailbox == null) continue;
+                var (n, w) = found.GetValueOrDefault(mailbox);
+                found[mailbox] = (n + 1, w + (r.Kind == ForwardKind.Unwrapped ? 1 : 0));
+            }
+            var added = 0;
+            foreach (var (mailbox, (count, wrapped)) in found)
+            {
+                if (_sources.Any(s => string.Equals(s.Address.Trim(), mailbox, StringComparison.OrdinalIgnoreCase))) continue;
+                _sources.Add(new SourceRow(new ForwardSource { Address = mailbox, Style = ForwardStyle.Auto }));
+                added++;
+            }
+            SourcesResult.Text = items.Count == 0
+                ? "No mail is waiting for this address yet. Set up forwarding (step 4), send yourself a test email, then try again."
+                : found.Count == 0
+                    ? $"Looked at {Math.Min(items.Count, 40)} message(s) but none says which mailbox forwarded it. Add your mailboxes with Add."
+                    : $"Found {found.Count} mailbox(es), {added} new: " + string.Join(", ", found.Select(f =>
+                        $"{f.Key} ({f.Value.count} message{(f.Value.count == 1 ? "" : "s")}{(f.Value.wrapped > 0 ? $", {f.Value.wrapped} forwarded as attachment" : "")})")) + ".";
+        }
+        catch (Exception ex)
+        {
+            SourcesResult.Text = ex.Message;
+        }
+    }
+
+    private void AddSource_Click(object sender, RoutedEventArgs e)
+    {
+        var row = new SourceRow(new ForwardSource());
+        _sources.Add(row);
+        SourcesGrid.SelectedItem = row;
+        SourcesGrid.CurrentCell = new DataGridCellInfo(row, SourcesGrid.Columns[0]);
+        SourcesGrid.Focus();
+        SourcesGrid.BeginEdit();
+    }
+
+    private void RemoveSource_Click(object sender, RoutedEventArgs e)
+    {
+        if (SourcesGrid.SelectedItem is SourceRow row) _sources.Remove(row);
+    }
+
+    /// <summary>An editable row of the mailbox list.</summary>
+    public sealed class SourceRow : INotifyPropertyChanged
+    {
+        private string _address, _name;
+        private int _style;
+
+        public SourceRow(ForwardSource s)
+        {
+            _address = s.Address;
+            _name = s.Name;
+            _style = (int)s.Style;
+        }
+
+        public string Address { get => _address; set { _address = value; Changed(nameof(Address)); } }
+        public string Name { get => _name; set { _name = value; Changed(nameof(Name)); } }
+        public int StyleIndex { get => _style; set { _style = value; Changed(nameof(StyleIndex)); } }
+
+        public ForwardSource ToSource() => new() { Address = Address.Trim().ToLowerInvariant(), Name = Name.Trim(), Style = (ForwardStyle)Math.Max(0, StyleIndex) };
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+        private void Changed(string p) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(p));
     }
 
     // ───────────────────────── saving ─────────────────────────
@@ -249,11 +343,31 @@ public partial class ReceiverDialog : Window
         acct.Host = ReceiverClient.Normalize(Url.Text).AbsoluteUri.TrimEnd('/');
         acct.UserName = address;
         acct.ProtectedSecret = AppHost.Protector.Protect(Token.Password.Trim());
+        SourcesGrid.CommitEdit(DataGridEditingUnit.Row, true);
+        var sources = new List<ForwardSource>();
+        foreach (var row in _sources)
+        {
+            var addr = row.Address.Trim().ToLowerInvariant();
+            if (addr.Length == 0) continue;
+            if (!MailboxAddress.TryParse(addr, out var pa) || !pa.Address.Contains('@'))
+            {
+                error = $"\"{row.Address}\" in the mailbox list is not an email address.";
+                return null;
+            }
+            if (addr == address)
+            {
+                error = "The mailbox list holds the mailboxes that forward here, not this address itself.";
+                return null;
+            }
+            if (sources.Any(x => x.Address == addr)) continue;
+            sources.Add(new ForwardSource { Address = addr, Name = row.Name.Trim(), Style = (ForwardStyle)Math.Max(0, row.StyleIndex) });
+        }
         acct.Receiver = new ReceiverOptions
         {
-            ForwardedFrom = ForwardedFrom.Text.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Select(s => s.ToLowerInvariant()).Distinct().ToList(),
+            Sources = sources,
             Unwrap = (UnwrapMode)Math.Max(0, UnwrapChoice.SelectedIndex),
+            FolderPerSource = FolderPerSource.IsChecked == true,
+            AddNewSources = AddNewSources.IsChecked == true,
             KeepOnReceiver = KeepOnReceiver.IsChecked == true,
         };
         return acct;

@@ -1,16 +1,18 @@
 // MailArch Forward Receiver: a Cloudflare Email Worker.
 //
 // Cloudflare Email Routing hands every message sent to your domain to `email()` below, which
-// stores the original bytes in an R2 bucket, filed by the address it was sent to. MailArch on
+// stores the original bytes in Workers KV, filed by the address it was sent to. MailArch on
 // your PC pulls them over HTTPS (`fetch()` below, protected by API_TOKEN) and deletes each one
-// once it is safely archived. Nothing here needs a server or an open port at home.
+// once it is safely archived. Nothing here needs a server, an open port at home, or a paid plan:
+// KV is part of the free Workers plan (about 1,000 new messages a day, 1 GB held at a time).
 //
-// Bindings (see wrangler.toml): MAIL = R2 bucket, API_TOKEN = secret, ALLOWED = optional list of
-// accepted addresses ("me@x.com, *@x.com"); empty accepts every address routed here.
+// Bindings (see wrangler.toml): INBOX = KV namespace, API_TOKEN = secret, ALLOWED = optional list
+// of accepted addresses ("me@x.com, *@x.com"); empty accepts every address routed here.
 
-export const VERSION = "1";
-const MAX_BYTES = 25 * 1024 * 1024; // Email Routing's inbound limit
+export const VERSION = "2";
+const MAX_BYTES = 25 * 1000 * 1000; // KV's largest value (Email Routing's own limit is about the same)
 const PREFIX = "mail/";
+const MAX_DELETE = 100; // KV deletes are one call each; keep each request well inside a Worker's limits
 
 export default {
   async email(message, env) {
@@ -26,14 +28,15 @@ export default {
     const raw = await new Response(message.raw).arrayBuffer();
     const received = new Date().toISOString();
     const key = `${PREFIX}${encodeURIComponent(to)}/${received}-${crypto.randomUUID()}.eml`;
-    await env.MAIL.put(key, raw, {
-      customMetadata: {
+    await env.INBOX.put(key, raw, {
+      metadata: fitMetadata({
         to,
-        from: clip(message.from, 300),
+        from: clip(message.from, 200),
         received,
-        // Kept raw (possibly =?utf-8?...?= encoded); the page decodes it. R2 allows 2 KB of metadata.
-        subject: clip(message.headers.get("subject"), 700),
-      },
+        size: raw.byteLength,
+        // Kept raw (possibly =?utf-8?...?= encoded); the page decodes it.
+        subject: clip(message.headers.get("subject"), 400),
+      }),
     });
   },
 
@@ -50,15 +53,15 @@ export default {
         case "GET /api/list":
           return json(await list(env, url.searchParams));
         case "GET /api/raw": {
-          const obj = await env.MAIL.get(keyParam(url));
-          if (!obj) return json({ error: "Not found" }, 404);
-          return new Response(obj.body, { headers: { "content-type": "message/rfc822", "cache-control": "no-store" } });
+          const body = await env.INBOX.get(keyParam(url), { type: "stream" });
+          if (!body) return json({ error: "Not found" }, 404);
+          return new Response(body, { headers: { "content-type": "message/rfc822", "cache-control": "no-store" } });
         }
         case "POST /api/delete": {
           const body = await request.json();
           const keys = Array.isArray(body?.keys) ? body.keys.filter((k) => typeof k === "string" && k.startsWith(PREFIX)) : [];
-          if (keys.length > 1000) return json({ error: "At most 1000 keys per call" }, 400);
-          if (keys.length) await env.MAIL.delete(keys);
+          if (keys.length > MAX_DELETE) return json({ error: `At most ${MAX_DELETE} keys per call` }, 400);
+          await Promise.all(keys.map((k) => env.INBOX.delete(k)));
           return json({ deleted: keys.length });
         }
         default:
@@ -95,39 +98,42 @@ function keyParam(url) {
 async function list(env, params) {
   const address = (params.get("address") || "").trim().toLowerCase();
   const limit = Math.min(Math.max(parseInt(params.get("limit") || "500", 10) || 500, 1), 1000);
-  const res = await env.MAIL.list({
+  const res = await env.INBOX.list({
     prefix: address ? `${PREFIX}${encodeURIComponent(address)}/` : PREFIX,
     cursor: params.get("cursor") || undefined,
     limit,
-    include: ["customMetadata"],
   });
   return {
-    items: res.objects.map((o) => ({
-      key: o.key,
-      size: o.size,
-      uploaded: o.uploaded instanceof Date ? o.uploaded.toISOString() : o.uploaded,
-      ...(o.customMetadata || {}),
-    })),
-    cursor: res.truncated ? res.cursor : null,
+    items: res.keys.map((k) => ({ key: k.name, size: 0, ...(k.metadata || {}) })),
+    cursor: res.list_complete ? null : res.cursor,
   };
 }
 
 async function addresses(env) {
   const counts = new Map();
   let cursor;
-  for (let page = 0; page < 50; page++) {
-    const res = await env.MAIL.list({ prefix: PREFIX, cursor, limit: 1000 });
-    for (const o of res.objects) {
-      const enc = o.key.slice(PREFIX.length, o.key.indexOf("/", PREFIX.length));
+  // Each page is one KV list call (the free plan allows about 1,000 a day), so stop at 10.
+  for (let page = 0; page < 10; page++) {
+    const res = await env.INBOX.list({ prefix: PREFIX, cursor, limit: 1000 });
+    for (const k of res.keys) {
+      const enc = k.name.slice(PREFIX.length, k.name.indexOf("/", PREFIX.length));
       const a = counts.get(enc) || { address: decodeURIComponent(enc), count: 0, bytes: 0 };
       a.count++;
-      a.bytes += o.size;
+      a.bytes += Number(k.metadata?.size) || 0;
       counts.set(enc, a);
     }
-    if (!res.truncated) break;
+    if (res.list_complete) break;
     cursor = res.cursor;
   }
   return [...counts.values()].sort((a, b) => a.address.localeCompare(b.address));
+}
+
+// KV keeps at most 1024 bytes of metadata per key: shorten the subject until it fits.
+export function fitMetadata(meta) {
+  while (new TextEncoder().encode(JSON.stringify(meta)).length > 1000 && meta.subject) {
+    meta.subject = meta.subject.slice(0, Math.floor(meta.subject.length * 0.75));
+  }
+  return meta;
 }
 
 function clip(s, n) {

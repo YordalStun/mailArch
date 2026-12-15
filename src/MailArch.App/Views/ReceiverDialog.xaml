@@ -7,7 +7,7 @@
         <StackPanel Margin="24,20">
             <TextBlock x:Name="Heading" Text="Cloudflare forward receiver" Style="{StaticResource PageTitle}" FontSize="22" />
             <TextBlock Style="{StaticResource Subtle}" FontSize="13.5" Margin="0,6,0,12" TextWrapping="Wrap"
-                       Text="Forward mail from any provider to an address at your own domain. Cloudflare receives it for free and keeps it until MailArch collects it, so your PC does not need to be on and no ports are opened. Each address you forward to is its own account here." />
+                       Text="Forward mail from any provider to an address at your own domain. Cloudflare receives it for free and keeps it until MailArch collects it, so your PC does not need to be on and no ports are opened. One address can collect any number of mailboxes." />
 
             <!-- Step 1: the receiver -->
             <Border Style="{StaticResource Card}" Padding="14,12">
@@ -37,21 +37,10 @@
                 <StackPanel>
                     <TextBlock Text="2. The address this account collects" FontWeight="SemiBold" />
                     <TextBlock Style="{StaticResource Subtle}" TextWrapping="Wrap" Margin="0,4,0,8"
-                               Text="Any address at your domain works; make one up per mailbox you forward, such as gmail@yourdomain.com or work@yourdomain.com." />
+                               Text="Any address at your domain works, such as archive@yourdomain.com. One address can take all your mailboxes (step 3 keeps them apart), or use one per mailbox if you want them as separate accounts." />
                     <TextBox x:Name="Address" TextChanged="Address_TextChanged" />
                     <TextBlock Text="Name shown in MailArch" Margin="0,10,0,4" />
                     <TextBox x:Name="AccountName" />
-                    <TextBlock Text="Your mailbox(es) that forward to it" Margin="0,10,0,4" />
-                    <TextBox x:Name="ForwardedFrom" />
-                    <TextBlock Style="{StaticResource Subtle}" TextWrapping="Wrap" Margin="0,4,0,0"
-                               Text="For example me@outlook.com. Separate several with commas. Used to recognise messages your rule forwarded as an attachment." />
-                    <TextBlock Text="Emails that arrive as attachments" Margin="0,10,0,4" />
-                    <ComboBox x:Name="UnwrapChoice">
-                        <ComboBoxItem Content="Unwrap when your own rule forwarded them (recommended)" />
-                        <ComboBoxItem Content="Keep exactly what arrived" />
-                        <ComboBoxItem Content="Always unwrap attached emails" />
-                    </ComboBox>
-                    <CheckBox x:Name="KeepOnReceiver" Margin="0,10,0,0" Content="Also keep a copy on Cloudflare after collecting it" />
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                         <Button Content="Show the latest message" Click="Latest_Click" Padding="12,4" />
                         <TextBlock Style="{StaticResource Subtle}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap" MaxWidth="330"
@@ -60,7 +49,50 @@
                 </StackPanel>
             </Border>
 
-            <Expander Header="3. How to forward to this address" Margin="0,12,0,0" x:Name="HowTo">
+            <!-- Step 3: the mailboxes forwarding to it -->
+            <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,12,0,0">
+                <StackPanel>
+                    <TextBlock Text="3. Mailboxes that forward to this address" FontWeight="SemiBold" />
+                    <TextBlock Style="{StaticResource Subtle}" TextWrapping="Wrap" Margin="0,4,0,8"
+                               Text="Forward as many mailboxes as you like to this one address. MailArch tells them apart from the headers each provider adds, gives each its own folder, and handles each the way you choose here. New ones are added by themselves when their first mail arrives." />
+                    <DataGrid x:Name="SourcesGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="True"
+                              HeadersVisibility="Column" MinHeight="90" MaxHeight="220" SelectionMode="Single" GridLinesVisibility="None">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Mailbox" Width="2*" Binding="{Binding Address, UpdateSourceTrigger=PropertyChanged}" />
+                            <DataGridTextColumn Header="Folder name" Width="1.4*" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+                            <DataGridTemplateColumn Header="How it forwards" Width="2*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <ComboBox SelectedIndex="{Binding StyleIndex, UpdateSourceTrigger=PropertyChanged}" BorderThickness="0" Background="Transparent">
+                                            <ComboBoxItem Content="Work it out per email" />
+                                            <ComboBoxItem Content="As attachment: unwrap" />
+                                            <ComboBoxItem Content="Normally: keep as it arrives" />
+                                        </ComboBox>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <Button Content="Find them for me" Click="FindSources_Click" Style="{DynamicResource AccentButtonStyle}" Padding="12,4" Margin="0,0,8,0" />
+                        <Button Content="Add" Click="AddSource_Click" Padding="12,4" Margin="0,0,8,0" />
+                        <Button Content="Remove" Click="RemoveSource_Click" Padding="12,4" />
+                    </StackPanel>
+                    <TextBlock x:Name="SourcesResult" Style="{StaticResource Subtle}" TextWrapping="Wrap" Margin="0,6,0,0"
+                               Text="Find them for me looks at the mail waiting on the receiver. Work it out is right for almost everyone: it unwraps an email your own rule attached, and keeps everything else exactly as it came." />
+                    <TextBlock Text="Mail that came through none of these" Margin="0,10,0,4" />
+                    <ComboBox x:Name="UnwrapChoice">
+                        <ComboBoxItem Content="Unwrap only what an Outlook rule attached (recommended)" />
+                        <ComboBoxItem Content="Keep exactly what arrived" />
+                        <ComboBoxItem Content="Always unwrap attached emails" />
+                    </ComboBox>
+                    <CheckBox x:Name="FolderPerSource" Margin="0,10,0,0" Content="Give each mailbox its own folder" />
+                    <CheckBox x:Name="AddNewSources" Margin="0,6,0,0" Content="Add new mailboxes by themselves when their first mail arrives" />
+                    <CheckBox x:Name="KeepOnReceiver" Margin="0,10,0,0" Content="Also keep a copy on Cloudflare after collecting it" />
+                </StackPanel>
+            </Border>
+
+            <Expander Header="4. How to forward to this address" Margin="0,12,0,0" x:Name="HowTo">
                 <TextBlock x:Name="HowToText" Style="{StaticResource Subtle}" TextWrapping="Wrap" Margin="0,8,0,0" />
             </Expander>
 

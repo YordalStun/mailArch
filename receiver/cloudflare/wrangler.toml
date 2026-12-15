@@ -1,16 +1,15 @@
-# MailArch Forward Receiver. Deployed by setup.ps1 (or: npx wrangler deploy).
 name = "mailarch-receiver"
 main = "worker.js"
 compatibility_date = "2025-06-01"
 workers_dev = true
 
-[[r2_buckets]]
-binding = "MAIL"
-bucket_name = "mailarch-mail"
+# Mail waits here until MailArch collects it. Workers KV is free (about 1,000 new messages a day,
+# 1 GB held at a time) and needs no card. setup.ps1 creates the namespace "mailarch-inbox" and
+# writes its id below.
+[[kv_namespaces]]
+binding = "INBOX"
+id = "00000000000000000000000000000000"
 
 [vars]
-# Optional: only accept these addresses, comma separated; "*@example.com" accepts a whole domain.
-# Empty accepts every address Email Routing sends to this Worker.
+# Optional: only accept these addresses, e.g. "gmail@mydomain.com, *@mydomain.com". Empty accepts all.
 ALLOWED = ""
-
-# API_TOKEN is a secret: setup.ps1 creates it (npx wrangler secret put API_TOKEN).

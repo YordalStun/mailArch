@@ -223,6 +223,125 @@ public sealed class ReceiverTests : IDisposable
     }
 
     [Fact]
+    public async Task A_message_kv_still_lists_after_deleting_it_is_skipped()
+    {
+        // Workers KV can list a key for up to a minute after it was deleted.
+        var a = Add("gmail@my.example");
+        _cloud.Add("gmail@my.example", B(Original("Real")));
+        _cloud.Ghosts.Add("mail/gmail%40my.example/2026-01-01T00:00:00.0000000+00:00-gone.eml");
+        var run = await _engine.RunAsync(RunTrigger.Manual);
+        Assert.Equal(RunStatus.Done, run.Status);
+        Assert.Equal("Real", Assert.Single(_archive.Query(new MessageQuery { AccountId = a.Id })).Subject);
+    }
+
+    [Fact]
+    public async Task Many_messages_are_removed_in_batches_the_worker_accepts()
+    {
+        var a = Add("gmail@my.example");
+        for (var i = 0; i < 250; i++) _cloud.Add("gmail@my.example", B(Original("M" + i)));
+        var run = await _engine.RunAsync(RunTrigger.Manual);
+        Assert.Equal(RunStatus.Done, run.Status);
+        Assert.Equal(250, run.NewMessages);
+        Assert.Empty(_cloud.Items);
+    }
+
+    // ───────────────────────── several mailboxes, one address ─────────────────────────
+
+    /// <summary>What Gmail's automatic forwarding delivers: the original with Gmail's delivery headers on top.</summary>
+    private static string GmailForward(string original, string mailbox = "me@gmail.com") =>
+        $"Delivered-To: {mailbox}\r\nX-Forwarded-To: archive@my.example\r\nX-Forwarded-For: {mailbox} archive@my.example\r\n" + original;
+
+    [Fact]
+    public void Each_message_is_handled_by_the_mailbox_it_came_through()
+    {
+        var o = new ReceiverOptions
+        {
+            Sources =
+            [
+                new ForwardSource { Address = "me@outlook.com", Name = "Outlook", Style = ForwardStyle.AsAttachment },
+                new ForwardSource { Address = "me@gmail.com", Name = "Gmail", Style = ForwardStyle.AsIs },
+            ],
+        };
+        var inner = Original();
+
+        // Outlook wraps: unwrapped, even with a stray extra file (the wrapper is kept too then).
+        var c = ForwardClassifier.Classify(B(Wrapper("me@outlook.com", "FW: x", [inner], ruleHeader: true)), o, "SRS0=ab=CD=outlook.com=me@outlook.com", "archive@my.example");
+        Assert.Equal(ForwardKind.Unwrapped, c.Kind);
+        Assert.Equal("Outlook", c.Source!.Name);
+        var pdf = "--wrap\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"a.pdf\"\r\n\r\nx\r\n";
+        c = ForwardClassifier.Classify(B(Wrapper("me@outlook.com", "FW: x", [inner], ruleHeader: true, extraPart: pdf)), o, null, "archive@my.example");
+        Assert.Equal(ForwardKind.Unwrapped, c.Kind);
+        Assert.Equal(2, c.Messages.Count);
+        Assert.Equal(inner, Encoding.ASCII.GetString(c.Messages[1]));
+
+        // Gmail passes on the original; one that has an email attached (from a colleague) stays whole.
+        var colleague = Wrapper("colleague@work.example", "have a look", [inner]);
+        var raw = B(GmailForward(colleague));
+        c = ForwardClassifier.Classify(raw, o, "me+caf_=archive=my.example@gmail.com", "archive@my.example");
+        Assert.Equal(ForwardKind.Original, c.Kind);
+        Assert.Equal("Gmail", c.Source!.Name);
+        Assert.Equal(raw, Assert.Single(c.Messages));
+
+        // Even on "work it out", someone else's attached email is never unwrapped.
+        o.Sources[1].Style = ForwardStyle.Auto;
+        c = ForwardClassifier.Classify(raw, o, null, "archive@my.example");
+        Assert.Equal(ForwardKind.Original, c.Kind);
+        Assert.Equal("Gmail", c.Source!.Name);
+    }
+
+    [Fact]
+    public void The_forwarding_mailbox_is_read_from_the_headers_providers_add()
+    {
+        var none = new ReceiverOptions();
+        Assert.Equal("me@gmail.com", ForwardClassifier.Classify(B(GmailForward(Original())), none, null, "archive@my.example").Mailbox);
+        Assert.Equal("me@gmail.com", ForwardClassifier.Classify(B(Original()), none, "me+caf_=archive=my.example@gmail.com", "archive@my.example").Mailbox);
+        Assert.Equal("me@outlook.com", ForwardClassifier.Classify(B(Wrapper("me@outlook.com", "FW: x", [Original()], ruleHeader: true)), none, null, "archive@my.example").Mailbox);
+        Assert.Equal("me@icloud.com", ForwardClassifier.Classify(B("Resent-From: me@icloud.com\r\n" + Original()), none, null, "archive@my.example").Mailbox);
+        // The receiving address and others at the same domain are never taken for a mailbox.
+        Assert.Null(ForwardClassifier.Classify(B("Delivered-To: archive@my.example\r\n" + Original()), none, "SRS0=x=y=shop.example=orders@shop.example", "archive@my.example").Mailbox);
+    }
+
+    [Fact]
+    public async Task One_address_collects_several_mailboxes_into_folders_of_their_own()
+    {
+        var a = Add("archive@my.example", new ReceiverOptions
+        {
+            Sources = [new ForwardSource { Address = "me@outlook.com", Name = "Outlook" }],
+        });
+        var inner = Original("Via Outlook");
+        _cloud.Add("archive@my.example", B(Wrapper("me@outlook.com", "FW: Via Outlook", [inner], ruleHeader: true)));
+        _cloud.Add("archive@my.example", B(GmailForward(Original("Via Gmail"))), "me+caf_=archive=my.example@gmail.com");
+        _cloud.Add("archive@my.example", B(Original("Sent straight here")));
+
+        var run = await _engine.RunAsync(RunTrigger.Manual);
+        Assert.Equal(RunStatus.Done, run.Status);
+        Assert.Equal(3, run.NewMessages);
+        Assert.Contains("me@gmail.com", run.Log); // told about the new mailbox
+
+        var folders = _archive.GetFolders(a.Id).ToDictionary(f => f.Name);
+        Assert.Equal(["Inbox", "Outlook", "me@gmail.com"], folders.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal("Via Outlook", Assert.Single(_archive.Query(new MessageQuery { FolderId = folders["Outlook"].Id })).Subject);
+        Assert.Equal("Via Gmail", Assert.Single(_archive.Query(new MessageQuery { FolderId = folders["me@gmail.com"].Id })).Subject);
+        Assert.Equal("Sent straight here", Assert.Single(_archive.Query(new MessageQuery { FolderId = folders["Inbox"].Id })).Subject);
+
+        // Gmail was added to the account's list by itself, ready to be named or set.
+        var saved = _archive.GetAccounts().Single(x => x.Id == a.Id).Receiver!;
+        Assert.Equal(["me@outlook.com", "me@gmail.com"], saved.Sources.Select(x => x.Address));
+        Assert.Empty(_cloud.Items);
+        Assert.Equal(0, (await _engine.RunAsync(RunTrigger.Manual)).NewMessages);
+    }
+
+    [Fact]
+    public void Older_settings_still_read_as_mailboxes()
+    {
+        var o = JsonSerializer.Deserialize<ReceiverOptions>("""{"ForwardedFrom":["Me@Outlook.com"],"Unwrap":1}""")!;
+        var s = Assert.Single(o.AllSources());
+        Assert.Equal("me@outlook.com", s.Address);
+        Assert.Equal(ForwardStyle.AsIs, s.Style);
+        Assert.True(o.FolderPerSource);
+    }
+
+    [Fact]
     public async Task A_wrong_token_fails_without_retrying()
     {
         Add("gmail@my.example", token: "wrong-token-xxxxxxxx");
@@ -242,15 +361,17 @@ public sealed class ReceiverTests : IDisposable
     /// <summary>Behaves like receiver/cloudflare/worker.js's API.</summary>
     private sealed class FakeReceiver : HttpMessageHandler
     {
-        public sealed record Item(string To, byte[] Raw, DateTimeOffset Received);
+        public sealed record Item(string To, byte[] Raw, DateTimeOffset Received, string From = "x@y");
         public SortedDictionary<string, Item> Items { get; } = new(StringComparer.Ordinal);
         public bool FailDeletes { get; set; }
+        /// <summary>Keys that are listed but already gone, as KV shows them just after a delete.</summary>
+        public List<string> Ghosts { get; } = [];
         private int _n;
 
-        public void Add(string to, byte[] raw)
+        public void Add(string to, byte[] raw, string envelopeFrom = "x@y")
         {
             var received = DateTimeOffset.UtcNow.AddSeconds(_n);
-            Items[$"mail/{Uri.EscapeDataString(to)}/{received:O}-{_n++:D4}.eml"] = new Item(to, raw, received);
+            Items[$"mail/{Uri.EscapeDataString(to)}/{received:O}-{_n++:D4}.eml"] = new Item(to, raw, received, envelopeFrom);
         }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct)
@@ -269,11 +390,13 @@ public sealed class ReceiverTests : IDisposable
                     var prefix = q["address"] is { } a ? $"mail/{Uri.EscapeDataString(a)}/" : "mail/";
                     var limit = int.Parse(q["limit"] ?? "500");
                     var start = int.Parse(q["cursor"] ?? "0");
-                    var keys = Items.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+                    var keys = Items.Keys.Concat(Ghosts).Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToList();
                     var page = keys.Skip(start).Take(limit).ToList();
                     return Json(new
                     {
-                        items = page.Select(k => new { key = k, size = Items[k].Raw.Length, to = Items[k].To, from = "x@y", subject = "", received = Items[k].Received, uploaded = Items[k].Received }),
+                        items = page.Select(k => Items.TryGetValue(k, out var i)
+                            ? new { key = k, size = i.Raw.Length, to = i.To, from = i.From, subject = "", received = i.Received }
+                            : new { key = k, size = 10, to = "gmail@my.example", from = "x@y", subject = "", received = DateTimeOffset.UnixEpoch }),
                         cursor = start + limit < keys.Count ? (start + limit).ToString() : null,
                     });
                 case "GET /api/raw":
@@ -283,6 +406,8 @@ public sealed class ReceiverTests : IDisposable
                 case "POST /api/delete":
                     if (FailDeletes) return Json(new { error = "boom" }, HttpStatusCode.InternalServerError);
                     var body = JsonDocument.Parse(await req.Content!.ReadAsStringAsync(ct));
+                    if (body.RootElement.GetProperty("keys").GetArrayLength() > 100)
+                        return Json(new { error = "At most 100 keys per call" }, HttpStatusCode.BadRequest);
                     var n = 0;
                     foreach (var k in body.RootElement.GetProperty("keys").EnumerateArray())
                         if (Items.Remove(k.GetString()!)) n++;
