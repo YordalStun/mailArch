@@ -48,6 +48,7 @@ Click **Add account** and type your address: MailArch fills in the server settin
 | Anything else | *Other (IMAP)* or *Other (POP3)* with the server details |
 | Any account Thunderbird can open | *Thunderbird on this PC* (see below). The easy way for Outlook.com. |
 | MBOX files, Maildir, .eml files | *MBOX file or mail folder* |
+| Anything that can forward mail | *Forwarded to my domain (Cloudflare)* (see below) |
 
 IMAP is preferred: it sees every folder. POP3 only sees the inbox.
 
@@ -139,6 +140,54 @@ Messages are read exactly as Thunderbird saved them, minus Thunderbird's own boo
 headers; read, flagged and replied marks come across. Mail deleted in Thunderbird stays in the
 archive, marked deleted. Messages Thunderbird has only partly downloaded are skipped until it
 has all of them.
+
+### Forwarded to my domain (Cloudflare)
+
+For any provider MailArch cannot connect to, or as a second copy: forward its mail to an address
+at your own domain. Cloudflare receives it (free) and keeps it until MailArch collects it, so your
+PC does not have to be on and no ports have to be opened at home. The receiver is a small
+Cloudflare Email Worker in `receiver/cloudflare/`; it works with any domain.
+
+**Setup** (once). You need a domain whose DNS is on Cloudflare (buy one there, or move one there for free).
+
+1. In MailArch: **Add account → Forwarded to my domain (Cloudflare) → Set up on Cloudflare**. A
+   window opens and does the work with Cloudflare's own tool, wrangler: it installs Node.js if
+   needed (asks first), signs you in to Cloudflare in your browser, creates the storage bucket,
+   uploads the receiver, and creates a random access token. The receiver's address and token
+   then fill in by themselves.
+2. In the Cloudflare page it opens: **Email → Email Routing**, turn it on for your domain (let it
+   add the DNS records), then **Routing rules → Catch-all address → Send to a Worker →
+   mailarch-receiver**.
+3. Back in MailArch, enter an address at your domain for this account, for example
+   `gmail@yourdomain.com`, and the address(es) of your own mailbox that will forward to it.
+   Use a different address per mailbox; each becomes its own account. More addresses later
+   need no setup: the receiver is reused.
+4. Set up forwarding in the provider (the dialog has the steps). Gmail first sends a
+   confirmation code to the new address: **Show the latest message** displays it.
+
+Without the app: `cd receiver/cloudflare` and run `powershell -File setup.ps1`, or
+`npx wrangler deploy` and `npx wrangler secret put API_TOKEN` yourself. The receiver also
+has a web page (its `https://…workers.dev` address) listing what has arrived, using the same token.
+
+**Plain forward or forwarded attachment?** Each message is checked when it is collected:
+
+- A normal auto-forward or redirect delivers the **original message** with a few delivery
+  headers added on top. It is archived as it arrived.
+- A **forward as attachment** arrives as a wrapper from you with the original attached. If the
+  wrapper was sent from one of the addresses you listed as forwarding to this account (or
+  carries Outlook's inbox-rule stamp), and it has no attachments other than emails, MailArch
+  archives the attached email(s), cut out byte for byte, instead of the wrapper.
+- An email **someone else** sent you with an email attached (a colleague's "forward as
+  attachment" that your auto-forward passed on) is not from you, so it is kept whole.
+- An inline **"FW:"** from you only contains a quoted copy; it is kept, and the backup log
+  suggests switching the rule to *Redirect* or *Forward as attachment*.
+
+Each account can instead always keep what arrived, or always unwrap.
+
+**What forwarding cannot give you**: mail from before forwarding was turned on, sent mail,
+drafts, folders and labels, read/flag state, and usually spam (providers do not forward it).
+Collected mail is deleted from Cloudflare once it is archived (optionally kept), and only after
+the archive has saved it, so an interrupted backup never loses a message.
 
 ### MBOX file or mail folder
 

@@ -80,6 +80,8 @@ public static class Connect
     /// <summary>Checks that an account's settings work without downloading anything.</summary>
     public static async Task<string> TestAsync(Account a, MailCredentials c, CancellationToken ct)
     {
+        if (a.Provider == ProviderKind.ForwardReceiver)
+            return await Receiver.ReceiverSync.TestAsync(a, c, ct);
         if (a.Provider == ProviderKind.Pop3)
         {
             using var pop = await Pop3Async(a, c, ct);

@@ -50,6 +50,8 @@ public static class ProviderPresets
         new(ProviderKind.Thunderbird, "Thunderbird on this PC", "", 0, Security.None, [],
             "Backs up an account Thunderbird already downloads. Use it for mail MailArch cannot sign in to itself, like Outlook.com without a Microsoft app registration.",
             "https://www.thunderbird.net/"),
+        new(ProviderKind.ForwardReceiver, "Forwarded to my domain (Cloudflare)", "", 0, Security.None, [],
+            "Forward mail from any provider to an address at your own domain; Cloudflare holds it until MailArch collects it."),
         new(ProviderKind.LocalFolder, "MBOX file or mail folder", "", 0, Security.None, [],
             "Imports MBOX files, Maildir folders or .eml files, and keeps importing new mail added to them."),
     ];

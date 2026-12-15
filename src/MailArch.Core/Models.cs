@@ -20,6 +20,29 @@ public enum ProviderKind
     Thunderbird = 13,
     /// <summary>MBOX files, Maildir folders or .eml files on disk.</summary>
     LocalFolder = 14,
+    /// <summary>Mail forwarded to an address at your own domain, collected from a Cloudflare Email Worker.</summary>
+    ForwardReceiver = 15,
+}
+
+/// <summary>What to do with a forwarded message that carries other emails as attachments.</summary>
+public enum UnwrapMode
+{
+    /// <summary>Unwrap only when the wrapper was made by your own forwarding rule (see <see cref="ReceiverOptions.ForwardedFrom"/>).</summary>
+    Automatic = 0,
+    /// <summary>Always keep exactly what arrived.</summary>
+    Never = 1,
+    /// <summary>Always archive attached emails as messages of their own.</summary>
+    Always = 2,
+}
+
+/// <summary>Settings for <see cref="ProviderKind.ForwardReceiver"/> accounts. One account per receiving address.</summary>
+public sealed class ReceiverOptions
+{
+    /// <summary>Your own mailbox addresses that forward to this address. A forward-as-attachment from one of them is unwrapped.</summary>
+    public List<string> ForwardedFrom { get; set; } = new();
+    public UnwrapMode Unwrap { get; set; } = UnwrapMode.Automatic;
+    /// <summary>Leave messages on Cloudflare after archiving them (by default they are deleted there once archived).</summary>
+    public bool KeepOnReceiver { get; set; }
 }
 
 public static class ProviderKindExtensions
@@ -97,6 +120,8 @@ public sealed class Account
     public DateTimeOffset? LastSuccess { get; set; }
     /// <summary>Only for local sources (Thunderbird, MBOX or mail folders).</summary>
     public LocalSourceOptions? Local { get; set; }
+    /// <summary>Only for <see cref="ProviderKind.ForwardReceiver"/>. Host holds the receiver's URL and the secret its token.</summary>
+    public ReceiverOptions? Receiver { get; set; }
 }
 
 public sealed class Folder

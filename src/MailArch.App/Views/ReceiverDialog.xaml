@@ -1,0 +1,75 @@
+<Window x:Class="MailArch.App.Views.ReceiverDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Cloudflare forward receiver" Width="600" SizeToContent="Height" MaxHeight="940"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize" ShowInTaskbar="False">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="24,20">
+            <TextBlock x:Name="Heading" Text="Cloudflare forward receiver" Style="{StaticResource PageTitle}" FontSize="22" />
+            <TextBlock Style="{StaticResource Subtle}" FontSize="13.5" Margin="0,6,0,12" TextWrapping="Wrap"
+                       Text="Forward mail from any provider to an address at your own domain. Cloudflare receives it for free and keeps it until MailArch collects it, so your PC does not need to be on and no ports are opened. Each address you forward to is its own account here." />
+
+            <!-- Step 1: the receiver -->
+            <Border Style="{StaticResource Card}" Padding="14,12">
+                <StackPanel>
+                    <TextBlock Text="1. Your receiver on Cloudflare" FontWeight="SemiBold" />
+                    <TextBlock x:Name="SetupHint" Style="{StaticResource Subtle}" TextWrapping="Wrap" Margin="0,4,0,8"
+                               Text="First time? Set up on Cloudflare opens a window that does it for you: you sign in to Cloudflare in your browser, it uploads the receiver, and the address and token appear below. You need a domain on Cloudflare (bought there, or moved there for free)." />
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="SetupButton" Content="Set up on Cloudflare…" Click="Setup_Click" Style="{DynamicResource AccentButtonStyle}" Padding="12,5" />
+                        <TextBlock x:Name="SetupStatus" Style="{StaticResource Subtle}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap" MaxWidth="360" />
+                    </StackPanel>
+                    <TextBlock Text="Receiver address" Margin="0,12,0,4" />
+                    <TextBox x:Name="Url" />
+                    <TextBlock Text="Token" Margin="0,10,0,4" />
+                    <PasswordBox x:Name="Token" />
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button Content="Connect" Click="Connect_Click" Padding="12,4" Margin="0,0,8,0" />
+                        <Button Content="Open its web page" Click="OpenPage_Click" Padding="12,4" />
+                    </StackPanel>
+                    <TextBlock x:Name="ConnectResult" TextWrapping="Wrap" Margin="0,8,0,0" />
+                    <WrapPanel x:Name="Seen" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+
+            <!-- Step 2: the address -->
+            <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,12,0,0">
+                <StackPanel>
+                    <TextBlock Text="2. The address this account collects" FontWeight="SemiBold" />
+                    <TextBlock Style="{StaticResource Subtle}" TextWrapping="Wrap" Margin="0,4,0,8"
+                               Text="Any address at your domain works; make one up per mailbox you forward, such as gmail@yourdomain.com or work@yourdomain.com." />
+                    <TextBox x:Name="Address" TextChanged="Address_TextChanged" />
+                    <TextBlock Text="Name shown in MailArch" Margin="0,10,0,4" />
+                    <TextBox x:Name="AccountName" />
+                    <TextBlock Text="Your mailbox(es) that forward to it" Margin="0,10,0,4" />
+                    <TextBox x:Name="ForwardedFrom" />
+                    <TextBlock Style="{StaticResource Subtle}" TextWrapping="Wrap" Margin="0,4,0,0"
+                               Text="For example me@outlook.com. Separate several with commas. Used to recognise messages your rule forwarded as an attachment." />
+                    <TextBlock Text="Emails that arrive as attachments" Margin="0,10,0,4" />
+                    <ComboBox x:Name="UnwrapChoice">
+                        <ComboBoxItem Content="Unwrap when your own rule forwarded them (recommended)" />
+                        <ComboBoxItem Content="Keep exactly what arrived" />
+                        <ComboBoxItem Content="Always unwrap attached emails" />
+                    </ComboBox>
+                    <CheckBox x:Name="KeepOnReceiver" Margin="0,10,0,0" Content="Also keep a copy on Cloudflare after collecting it" />
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button Content="Show the latest message" Click="Latest_Click" Padding="12,4" />
+                        <TextBlock Style="{StaticResource Subtle}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap" MaxWidth="330"
+                                   Text="Use this to read the confirmation code Gmail and others send first." />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Expander Header="3. How to forward to this address" Margin="0,12,0,0" x:Name="HowTo">
+                <TextBlock x:Name="HowToText" Style="{StaticResource Subtle}" TextWrapping="Wrap" Margin="0,8,0,0" />
+            </Expander>
+
+            <TextBlock x:Name="TestResult" TextWrapping="Wrap" Margin="0,16,0,0" />
+            <DockPanel Margin="0,16,0,0" LastChildFill="False">
+                <Button DockPanel.Dock="Left" Content="Test connection" Click="Test_Click" x:Name="TestButton" />
+                <Button DockPanel.Dock="Right" Content="Cancel" IsCancel="True" Margin="8,0,0,0" />
+                <Button DockPanel.Dock="Right" Content="Save" Click="Save_Click" IsDefault="True" Style="{DynamicResource AccentButtonStyle}" />
+            </DockPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

@@ -22,6 +22,9 @@ public sealed class BackupEngine(MailArchive archive, ICredentialSource credenti
     /// <summary>Delays between attempts when a server is unreachable or the connection drops.</summary>
     public TimeSpan[] RetryDelays { get; set; } = [TimeSpan.FromSeconds(20), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(10)];
 
+    /// <summary>HTTP client for the forward receiver (tests swap in a fake). Null uses a shared one.</summary>
+    public HttpClient? ReceiverHttp { get; init; }
+
     public event Action<RunProgress>? Started;
     public event Action<BackupRun>? Completed;
 
@@ -103,6 +106,8 @@ public sealed class BackupEngine(MailArchive archive, ICredentialSource credenti
                 p.Error = null;
                 if (a.Provider.IsLocal())
                     await new Local.LocalSync(archive, options).SyncAsync(a, p, run, ct);
+                else if (a.Provider == ProviderKind.ForwardReceiver)
+                    await new Receiver.ReceiverSync(archive, options, ReceiverHttp).SyncAsync(a, await credentials.GetAsync(a, ct), p, run, ct);
                 else if (a.Provider == ProviderKind.Pop3)
                     await new Pop3Sync(archive, options).SyncAsync(a, await credentials.GetAsync(a, ct), p, run, ct);
                 else
@@ -157,6 +162,7 @@ public sealed class BackupEngine(MailArchive archive, ICredentialSource credenti
     {
         AuthenticationFailedException => false,
         Local.LocalSourceException => false,
+        Receiver.ReceiverException => false,
         NotSupportedException => false,
         SocketException => true,
         IOException => true,

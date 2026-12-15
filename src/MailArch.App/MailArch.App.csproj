@@ -25,6 +25,11 @@
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Assets\MailArch.ico" />
+    <!-- The Cloudflare receiver, written out and deployed by "Set up on Cloudflare" in the app. -->
+    <EmbeddedResource Include="..\..\receiver\cloudflare\worker.js" LogicalName="receiver/worker.js" />
+    <EmbeddedResource Include="..\..\receiver\cloudflare\wrangler.toml" LogicalName="receiver/wrangler.toml" />
+    <EmbeddedResource Include="..\..\receiver\cloudflare\setup.ps1" LogicalName="receiver/setup.ps1" />
+    <EmbeddedResource Include="..\..\receiver\cloudflare\package.json" LogicalName="receiver/package.json" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\MailArch.Core\MailArch.Core.csproj" />

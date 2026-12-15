@@ -418,7 +418,8 @@ public sealed class MailArchive : IDisposable
                 ("$s", (int)a.Security), ("$u", a.UserName), ("$sec", a.ProtectedSecret), ("$ci", a.OAuthClientId),
                 ("$cs", a.OAuthClientSecret), ("$en", a.Enabled ? 1 : 0), ("$ex", string.Join("\n", a.ExcludedFolders)),
                 ("$ls", a.LastSuccess?.ToUnixTimeMilliseconds()),
-                ("$op", a.Local == null ? null : System.Text.Json.JsonSerializer.Serialize(a.Local)),
+                ("$op", a.Local != null ? System.Text.Json.JsonSerializer.Serialize(a.Local)
+                    : a.Receiver != null ? System.Text.Json.JsonSerializer.Serialize(a.Receiver) : null),
             };
             if (a.Id == 0)
             {
@@ -447,7 +448,8 @@ public sealed class MailArchive : IDisposable
             var list = new List<Account>();
             using var r = Cmd(_db, _tx, "SELECT id,name,email,provider,auth,host,port,security,username,secret,oauth_client_id,oauth_client_secret,enabled,excluded,created,last_success,options FROM accounts ORDER BY id").ExecuteReader();
             while (r.Read())
-                list.Add(new Account
+            {
+                var a = new Account
                 {
                     Id = r.GetInt64(0), Name = r.GetString(1), Email = r.GetString(2), Provider = (ProviderKind)r.GetInt32(3),
                     Auth = (AuthKind)r.GetInt32(4), Host = r.GetString(5), Port = r.GetInt32(6), Security = (Security)r.GetInt32(7),
@@ -457,8 +459,13 @@ public sealed class MailArchive : IDisposable
                     ExcludedFolders = r.GetString(13).Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList(),
                     Created = DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(14)),
                     LastSuccess = r.IsDBNull(15) ? null : DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(15)),
-                    Local = r.IsDBNull(16) ? null : System.Text.Json.JsonSerializer.Deserialize<LocalSourceOptions>(r.GetString(16)),
-                });
+                };
+                // The options column holds the settings of whichever kind of account this is.
+                var json = r.IsDBNull(16) ? null : r.GetString(16);
+                if (json != null && a.Provider.IsLocal()) a.Local = System.Text.Json.JsonSerializer.Deserialize<LocalSourceOptions>(json);
+                else if (json != null && a.Provider == ProviderKind.ForwardReceiver) a.Receiver = System.Text.Json.JsonSerializer.Deserialize<ReceiverOptions>(json);
+                list.Add(a);
+            }
             return list;
         }
     }

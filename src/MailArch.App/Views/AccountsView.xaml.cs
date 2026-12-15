@@ -21,6 +21,7 @@ public sealed class AccountRow : Observable
         AuthKind.OAuthMicrosoft => "Microsoft sign-in",
         _ when Account.Provider == ProviderKind.ProtonBridge => $"Bridge on {Account.Host}:{Account.Port}",
         _ when Account.Provider == ProviderKind.Thunderbird => "Through Thunderbird",
+        _ when Account.Provider == ProviderKind.ForwardReceiver => "Forwarded, collected from Cloudflare",
         _ when Account.Provider == ProviderKind.LocalFolder => "Imported from " + Account.Local?.Path,
         _ => "App password",
     };
@@ -33,7 +34,8 @@ public sealed class PresetItem
 {
     public required ProviderPreset Preset { get; init; }
     public string DisplayName => Preset.DisplayName;
-    public string Summary => Preset.Kind == ProviderKind.Thunderbird ? "Any account Thunderbird has"
+    public string Summary => Preset.Kind == ProviderKind.ForwardReceiver ? "Any provider that can forward"
+        : Preset.Kind == ProviderKind.Thunderbird ? "Any account Thunderbird has"
         : Preset.Kind == ProviderKind.LocalFolder ? "Import from disk"
         : Preset.AuthOptions.Contains(AuthKind.OAuthGoogle) ? "Google sign-in or app password"
         : Preset.AuthOptions.Contains(AuthKind.OAuthMicrosoft) ? "Microsoft sign-in"
@@ -108,6 +110,11 @@ public partial class AccountsView : UserControl, IActivatable
     private (bool ok, Account? saved) OpenEditor(ProviderPreset preset, Account? existing)
     {
         var owner = Window.GetWindow(this);
+        if (preset.Kind == ProviderKind.ForwardReceiver)
+        {
+            var recv = new ReceiverDialog(existing) { Owner = owner };
+            return (recv.ShowDialog() == true, recv.Saved);
+        }
         if (preset.Kind.IsLocal())
         {
             var local = new LocalSourceDialog(preset.Kind, existing) { Owner = owner };

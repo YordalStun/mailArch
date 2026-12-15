@@ -26,6 +26,14 @@ jobs:
           # Ubuntu's AppArmor profile for Dovecot may block the temp folder the tests use.
           sudo ln -sf /etc/apparmor.d/usr.sbin.dovecot /etc/apparmor.d/disable/ || true
           sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.dovecot || true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test the Cloudflare receiver
+        run: node --test receiver/cloudflare/worker.test.mjs
+      - name: Check the receiver builds for Cloudflare
+        working-directory: receiver/cloudflare
+        run: npx --yes wrangler@4 deploy --dry-run --outdir ${{ runner.temp }}/wrangler
       - name: Build
         run: dotnet build tests/MailArch.Tests -c Release
       - name: Test
@@ -41,6 +49,12 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: Check the receiver setup script parses
+        shell: powershell
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\receiver\cloudflare\setup.ps1", [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors | ForEach-Object { Write-Error $_.ToString() }; exit 1 }
       - name: Test (Dovecot tests skip on Windows)
         run: dotnet test tests/MailArch.Tests -c Release
       - name: Publish single-file exe

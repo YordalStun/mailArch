@@ -239,7 +239,7 @@ li.doing .dot{border-color:var(--acc);background:conic-gradient(var(--acc) 0 50%
 
 <script>
 {
-const NOW={title:"Thunderbird link built, 33 tests passing",detail:"Next: try it with real Thunderbird and Outlook.com on your PC"};
+const NOW={title:"Cloudflare forward receiver built, 50 tests passing",detail:"Next: set it up on your Cloudflare account and forward a mailbox to it"};
 const PHASES=[
  ["Plan and design",[
   ["done","Settle app style, sign-in, deletion and secret handling"],
@@ -267,6 +267,8 @@ const PHASES=[
   ["done","Proton through Proton Mail Bridge","Retries and says so when Bridge is not running"],
   ["doing","Thunderbird link: back up what Thunderbird downloads, start it, refresh it, keep its sync settings","Built and tested against Thunderbird-format files; still to try with real Thunderbird on Windows"],
   ["done","Import MBOX files, Maildir and .eml folders, then keep importing new mail"],
+  ["doing","Forward receiver on Cloudflare: forward any mailbox to your own domain","Worker, setup and MailArch side built and tested; still to try on a real Cloudflare account"],
+  ["done","Tell plain forwards from forwarded attachments, unwrap originals byte for byte"],
   ["done","Drafts, Spam, Trash and every custom folder"],
   ["done","Flags, read state, size and server dates kept"],
   ["done","Mark messages deleted on server, never remove"]]],
