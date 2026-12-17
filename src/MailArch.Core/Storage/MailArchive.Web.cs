@@ -136,7 +136,11 @@ public sealed partial class MailArchive
     /// <summary>Stores what was saved for a web address. Content must already have passed <see cref="WebImport"/>.</summary>
     /// <summary>Content type of a saved page whose pictures and fonts are stored separately (see <see cref="ReadWebPage"/>).</summary>
     public const string SplitPageType = "text/html; parts";
+    /// <summary>Content type of a saved page that had nothing to split out.</summary>
+    public const string WholePageType = "text/html; whole";
     private const string PartMark = "mailarch-part:";
+    /// <summary>Off only in tests, to store a page the way earlier versions did.</summary>
+    internal bool SplitPagesOnSave { get; set; } = true;
 
     public void SaveWeb(long webId, byte[] content, string contentType, string? title, byte[]? screenshot, DateTimeOffset captured, string? finalUrl)
     {
@@ -158,11 +162,12 @@ public sealed partial class MailArchive
 
         // Pictures and fonts inside a page become blobs of their own, so a logo used by a thousand pages is kept once.
         var parts = new List<(byte[] hash, byte[] bytes)>();
-        if (contentType == "text/html" && SplitPage(content, parts) is { } split)
+        if (contentType == "text/html" && SplitPagesOnSave && SplitPage(content, parts) is { } split)
         {
             content = split;
             contentType = SplitPageType;
-        }
+        } 
+        else if (contentType == "text/html" && SplitPagesOnSave) contentType = WholePageType;
         var hash = SHA256.HashData(content);
         var shot = screenshot != null ? SHA256.HashData(screenshot) : null;
         var (codec, data) = Codec.Compress(content, (int)Level, null);

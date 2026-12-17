@@ -233,6 +233,74 @@ public sealed class OptimizeTests : IDisposable
         Assert.Equal(shot, _archive.ReadWebContent(saved.ShotHash!));
     }
 
+    private List<WebEntry> QueuePages(int count)
+    {
+        for (var e = 0; e * 30 < count; e++) // an email gives at most 40 links
+        {
+            var links = string.Concat(Enumerable.Range(e * 30, Math.Min(30, count - e * 30)).Select(i => $"<a href=\"https://www.shop.example/blog/{i}\">post {i}</a>"));
+            var m = TestMail.Simple("news@shop.example", "Blog " + e, "text", DateTimeOffset.UtcNow.AddDays(-5));
+            m.Body = new MimeKit.BodyBuilder { HtmlBody = links, TextBody = "text" }.ToMessageBody();
+            _archive.StoreMessage(_account, _inbox.Id, 1, e + 1, null, TestMail.Bytes(m), MailFlags.Seen, null);
+        }
+        _archive.Checkpoint();
+        _archive.ScanForWeb(100, new WebRules(), DateTimeOffset.UtcNow);
+        return _archive.NextWebBatch(0, count, new WebRules(), DateTimeOffset.UtcNow).OrderBy(w => w.Id).ToList();
+    }
+
+    /// <summary>A page of a site: the same header, menu and styling on every page, its own article.</summary>
+    private static byte[] SitePage(int i)
+    {
+        var shared = Convert.ToBase64String(TestMail.Noise(90_000, 99)); // stands in for the site's markup and CSS
+        var own = Convert.ToBase64String(TestMail.Noise(6_000, 1000 + i));
+        return System.Text.Encoding.UTF8.GetBytes($"<!DOCTYPE html><html><head><style>/*{shared}*/</style></head><body><h1>Post {i}</h1><p>{own}</p></body></html>");
+    }
+
+    [Fact]
+    public void Pages_of_a_site_are_packed_together_and_come_back_exactly()
+    {
+        var pages = QueuePages(70); // two full blocks; the last few wait for more pages
+        var html = pages.Select((_, i) => SitePage(i)).ToList();
+        for (var i = 0; i < pages.Count; i++) _archive.SaveWeb(pages[i].Id, html[i], "text/html", "Post", null, DateTimeOffset.UtcNow, pages[i].Url);
+        _archive.Checkpoint();
+        var before = PackBytes();
+        var budgetBefore = _archive.WebBytes();
+
+        var r = _archive.Optimize()!;
+        Assert.True(r.Pages >= 60, $"{r.Pages} pages packed");
+        Assert.True(PackBytes() < before / 3, $"{before} -> {PackBytes()}");
+        Assert.True(_archive.WebBytes() < budgetBefore / 3, $"budget {budgetBefore} -> {_archive.WebBytes()}");
+        for (var i = 0; i < pages.Count; i++) Assert.Equal(html[i], _archive.ReadWebPage(_archive.GetWebByUrl(pages[i].Url)!));
+
+        _archive.Dispose();
+        _archive = MailArchive.Open(_dir);
+        for (var i = 0; i < pages.Count; i++) Assert.Equal(html[i], _archive.ReadWebPage(_archive.GetWebByUrl(pages[i].Url)!));
+    }
+
+    [Fact]
+    public void Pages_saved_by_earlier_versions_have_their_pictures_split_out()
+    {
+        var pages = QueuePages(3);
+        var logo = Convert.ToBase64String(TestMail.Noise(60_000, 5));
+        var html = pages.Select((_, i) => System.Text.Encoding.UTF8.GetBytes($"<html><body><img src=\"data:image/png;base64,{logo}\"><p>{i}</p></body></html>")).ToList();
+        _archive.SplitPagesOnSave = false; // as earlier versions stored pages: whole
+        for (var i = 0; i < 3; i++) _archive.SaveWeb(pages[i].Id, html[i], "text/html", "Post", null, DateTimeOffset.UtcNow, pages[i].Url);
+        _archive.SplitPagesOnSave = true;
+        _archive.Checkpoint();
+        var before = PackBytes();
+        Assert.All(pages, p => Assert.Equal("text/html", _archive.GetWebByUrl(p.Url)!.ContentType));
+
+        var r = _archive.Optimize()!;
+        Assert.Equal(3, r.PagesSplit);
+        Assert.True(PackBytes() < before / 2, $"{before} -> {PackBytes()}"); // the logo kept once, not three times
+        for (var i = 0; i < 3; i++)
+        {
+            var saved = _archive.GetWebByUrl(pages[i].Url)!;
+            Assert.Equal(MailArchive.SplitPageType, saved.ContentType);
+            Assert.Equal(html[i], _archive.ReadWebPage(saved));
+        }
+        Assert.Equal(0, _archive.Optimize()!.PagesSplit); // done once
+    }
+
     private sealed class Collect(List<OptimizeProgress> list, Action<OptimizeProgress>? also = null) : IProgress<OptimizeProgress>
     {
         public void Report(OptimizeProgress p)

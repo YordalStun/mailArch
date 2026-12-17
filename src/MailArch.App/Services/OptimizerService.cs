@@ -34,9 +34,11 @@ public sealed class OptimizerService(MailArchive archive)
             {
                 var r = archive.Optimize(progress, ct);
                 if (r == null) return;
-                LastSummary = r.Blocks == 0 && r.Photos == 0 && r.PacksRewritten == 0
+                LastSummary = r.Blocks == 0 && r.Photos == 0 && r.PacksRewritten == 0 && r.PagesSplit == 0
                     ? $"Checked {Format.RunTime(started)}: nothing to improve yet."
                     : $"Optimized {Format.RunTime(started)}: {r.Messages:N0} messages packed together" +
+                      (r.Pages > 0 ? $", {r.Pages:N0} saved web pages packed together" : "") +
+                      (r.PagesSplit > 0 ? $", {r.PagesSplit:N0} older saved pages split into shared pictures" : "") +
                       (r.Photos > 0 ? $", {r.Photos:N0} photos shrunk" : "") + $", {Format.Bytes(r.Saved)} freed.";
             }
             catch (OperationCanceledException)

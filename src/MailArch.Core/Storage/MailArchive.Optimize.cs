@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using MailArch.Core.Web;
 using ZstdSharp;
 
 namespace MailArch.Core.Storage;
@@ -23,6 +24,10 @@ public sealed class OptimizeResult
     /// <summary>JPEG attachments recompressed losslessly with JPEG XL.</summary>
     public int Photos { get; set; }
     public long Messages { get; set; }
+    /// <summary>Saved web pages packed together into blocks.</summary>
+    public long Pages { get; set; }
+    /// <summary>Pages saved before pictures and fonts were stored on their own, now split.</summary>
+    public int PagesSplit { get; set; }
     public int PacksRewritten { get; set; }
     /// <summary>Bytes on disk before and after (pack files only).</summary>
     public long Before { get; set; }
@@ -105,6 +110,8 @@ public sealed partial class MailArchive
 
             result.Dictionaries = RelearnDictionaries(Report, ct);
             BatchMessages(result, Report, n => saved += n, ct);
+            SplitOldPages(result, ct);
+            BatchPages(result, Report, n => saved += n, ct);
             PackPhotos(result, Report, n => saved += n, ct);
             FreeSpace(result, Report, ct);
             result.After = _packs.TotalBytes();
@@ -211,12 +218,117 @@ public sealed partial class MailArchive
             }
         }
 
-        var total = byAccount.Sum(a => (long)a.items.Count);
+        PackIntoBlocks(byAccount.Select(a => ((long?)a.account, a.items)).ToList(), BlockTargetBytes, pages: false, result, report, addSaved, ct);
+    }
+
+    /// <summary>A bigger block for pages: a site's pages share most of their markup and styling.</summary>
+    public const int PageBlockTargetBytes = 4 * 1024 * 1024;
+
+    /// <summary>
+    /// Saved pages not yet in a block, packed together site by site (sites under one domain next to
+    /// each other), so what pages of a site have in common is stored about once.
+    /// </summary>
+    private void BatchPages(OptimizeResult result, Action<OptimizeStep, long, long, string> report, Action<long> addSaved, CancellationToken ct)
+    {
+        var pages = new List<(string site, long id, Single item)>();
+        var seen = new HashSet<string>();
+        lock (_readGate)
+        {
+            using var r = Cmd(_rdb, null, $"""
+                SELECT COALESCE(w.final_url, w.url), w.id, b.hash, b.codec, b.dict_id, b.pack, b.offset, b.clen, b.rlen
+                FROM web w JOIN blobs b ON b.hash = w.blob_hash
+                WHERE w.kind={(int)WebKind.Page} AND w.status={(int)WebStatus.Saved} AND b.codec <> 3
+                """).ExecuteReader();
+            while (r.Read())
+            {
+                var hash = (byte[])r[2];
+                if (!seen.Add(Convert.ToHexString(hash))) continue;
+                pages.Add((SiteKey(r.GetString(0)), r.GetInt64(1), new Single(hash, (BlobCodec)r.GetInt32(3), r.IsDBNull(4) ? null : r.GetInt64(4),
+                    new PackRef(r.GetInt32(5), r.GetInt64(6), r.GetInt32(7)), r.GetInt32(8))));
+            }
+        }
+        var ordered = pages.OrderBy(p => p.site, StringComparer.Ordinal).ThenBy(p => p.id).Select(p => p.item).ToList();
+        PackIntoBlocks([(null, ordered)], PageBlockTargetBytes, pages: true, result, report, addSaved, ct);
+    }
+
+    /// <summary>
+    /// Pages saved before pictures and fonts were stored on their own: split them now, the same way
+    /// new pages are. A page that has nothing to split out is marked so it is not looked at again.
+    /// </summary>
+    private void SplitOldPages(OptimizeResult result, CancellationToken ct)
+    {
+        var todo = new List<byte[]>();
+        lock (_readGate)
+        {
+            using var r = Cmd(_rdb, null, $"""
+                SELECT DISTINCT blob_hash FROM web
+                WHERE kind={(int)WebKind.Page} AND status={(int)WebStatus.Saved} AND content_type='text/html' AND blob_hash IS NOT NULL
+                """).ExecuteReader();
+            while (r.Read()) todo.Add((byte[])r[0]);
+        }
+        foreach (var old in todo)
+        {
+            ct.ThrowIfCancellationRequested();
+            byte[] html;
+            try { html = ReadBlob(old); }
+            catch (Exception e) when (e is InvalidDataException or IOException or ZstdException) { continue; } // left for Verify
+            var parts = new List<(byte[] hash, byte[] bytes)>();
+            var split = SplitPage(html, parts);
+            if (split == null)
+            {
+                lock (_gate)
+                {
+                    EnsureTx();
+                    Cmd(_db, _tx, "UPDATE web SET content_type=$t WHERE blob_hash=$h AND content_type='text/html'", ("$t", WholePageType), ("$h", old)).Run();
+                    Checkpoint();
+                }
+                continue;
+            }
+            var hash = SHA256.HashData(split);
+            var (codec, data) = Codec.Compress(split, (int)Level, null);
+            var packedParts = parts.Select(p => (p.hash, p.bytes.Length, packed: Codec.Compress(p.bytes, (int)Level, null))).ToList();
+            lock (_gate)
+            {
+                EnsureTx();
+                long written = 0;
+                foreach (var (h, length, (pc, pd)) in packedParts)
+                {
+                    if (BlobExists(h)) continue;
+                    WriteBlob(h, 2, pc, null, pd, length);
+                    written += pd.Length;
+                }
+                if (!BlobExists(hash)) { WriteBlob(hash, 2, codec, null, data, split.Length); written += data.Length; }
+                long oldLength;
+                using (var r = Cmd(_db, _tx, "SELECT clen FROM blobs WHERE hash=$h", ("$h", old)).ExecuteReader())
+                    oldLength = r.Read() ? r.GetInt64(0) : 0;
+                Cmd(_db, _tx, "UPDATE web SET blob_hash=$n, content_type=$t, size=MAX(0, size - $old + $new) WHERE blob_hash=$h",
+                    ("$n", hash), ("$t", SplitPageType), ("$old", oldLength), ("$new", written), ("$h", old)).Run();
+                // The whole page is no longer used (unless the same bytes are also a message part): its space is freed later.
+                Cmd(_db, _tx, """
+                    DELETE FROM blobs WHERE hash=$h AND codec<>3
+                      AND NOT EXISTS(SELECT 1 FROM web WHERE blob_hash=$h OR shot_hash=$h)
+                      AND NOT EXISTS(SELECT 1 FROM parts WHERE blob_hash=$h)
+                      AND NOT EXISTS(SELECT 1 FROM messages WHERE skeleton_hash=$h)
+                    """, ("$h", old)).Run();
+                Checkpoint();
+            }
+            result.PagesSplit++;
+        }
+    }
+
+    /// <summary>"https://www.shop.example/a" → "example.shop.www": pages of one domain sort together.</summary>
+    internal static string SiteKey(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var u) ? string.Join('.', u.Host.ToLowerInvariant().Split('.').Reverse()) : "";
+
+    private void PackIntoBlocks(List<(long? account, List<Single> items)> groups, int target, bool pages, OptimizeResult result,
+        Action<OptimizeStep, long, long, string> report, Action<long> addSaved, CancellationToken ct)
+    {
+        var total = groups.Sum(a => (long)a.items.Count);
         long done = 0;
         report(OptimizeStep.Batching, 0, total, "");
         // Blocks are compressed several at a time (zstd's best setting is slow), then written in order.
         var parallel = Math.Max(1, Math.Min(Environment.ProcessorCount - 1, 8));
-        var pending = new List<(long account, byte[] raw, List<(Single s, int offset)> members)>();
+        var pending = new List<(long? account, byte[] raw, List<(Single s, int offset)> members)>();
 
         void Flush()
         {
@@ -229,14 +341,14 @@ public sealed partial class MailArchive
             });
             for (var i = 0; i < pending.Count; i++)
             {
-                addSaved(WriteBlock(pending[i].account, pending[i].raw.Length, packed[i], pending[i].members, result));
+                addSaved(WriteBlock(pending[i].account, pending[i].raw.Length, packed[i], pending[i].members, result, pages));
                 done += pending[i].members.Count;
             }
             pending.Clear();
             report(OptimizeStep.Batching, done, total, "");
         }
 
-        foreach (var (account, items) in byAccount)
+        foreach (var (account, items) in groups)
         {
             var buffer = new MemoryStream();
             var members = new List<(Single s, int offset)>();
@@ -255,7 +367,7 @@ public sealed partial class MailArchive
                 }
                 members.Add((item, (int)buffer.Length));
                 buffer.Write(text);
-                if (buffer.Length >= BlockTargetBytes)
+                if (buffer.Length >= target)
                 {
                     pending.Add((account, buffer.ToArray(), members));
                     buffer = new MemoryStream();
@@ -263,7 +375,7 @@ public sealed partial class MailArchive
                     if (pending.Count >= parallel) Flush();
                 }
             }
-            // Less than a block's worth stays single until more mail arrives.
+            // Less than a block's worth stays single until more arrives.
             done += members.Count;
         }
         if (pending.Count > 0) Flush();
@@ -279,7 +391,7 @@ public sealed partial class MailArchive
                 throw new InvalidDataException("A block did not give back its messages exactly; nothing was changed.");
     }
 
-    private long WriteBlock(long account, int rawLength, byte[] packed, List<(Single s, int offset)> members, OptimizeResult result)
+    private long WriteBlock(long? account, int rawLength, byte[] packed, List<(Single s, int offset)> members, OptimizeResult result, bool pages = false)
     {
         var before = members.Sum(m => (long)m.s.Ref.Length);
         if (packed.Length >= before) return 0; // nothing to gain (already tiny or incompressible)
@@ -299,13 +411,17 @@ public sealed partial class MailArchive
                     UPDATE blobs SET codec=3, dict_id=NULL, block_id=$b, block_off=$off, pack=$p, offset=$o, clen=$c
                     WHERE hash=$h AND codec<>3
                     """, ("$b", blockId), ("$off", offset), ("$p", pr.Pack), ("$o", pr.Offset), ("$c", pr.Length), ("$h", s.Hash)).Run();
-                Cmd(_db, _tx, "UPDATE messages SET stored_size=MAX(0, stored_size - $old + $new) WHERE skeleton_hash=$h",
-                    ("$old", s.Ref.Length), ("$new", share), ("$h", s.Hash)).Run();
+                if (pages)
+                    Cmd(_db, _tx, "UPDATE web SET size=MAX(0, size - $old + $new) WHERE blob_hash=$h AND size > 0",
+                        ("$old", s.Ref.Length), ("$new", share), ("$h", s.Hash)).Run();
+                else
+                    Cmd(_db, _tx, "UPDATE messages SET stored_size=MAX(0, stored_size - $old + $new) WHERE skeleton_hash=$h",
+                        ("$old", s.Ref.Length), ("$new", share), ("$h", s.Hash)).Run();
             }
             Checkpoint();
         }
         result.Blocks++;
-        result.Messages += members.Count;
+        if (pages) result.Pages += members.Count; else result.Messages += members.Count;
         return before - packed.Length;
     }
 
