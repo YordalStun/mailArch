@@ -17,6 +17,9 @@ public sealed class AppSettings
     public bool RunOnStartup { get; set; } = true;
     public bool StartWithWindows { get; set; } = true;
     public CompressionLevel Compression { get; set; } = CompressionLevel.Maximum;
+    /// <summary>After each backup, pack new mail together with similar mail and free unused space.</summary>
+    public bool AutoOptimize { get; set; } = true;
+    public string LastOptimize { get; set; } = "";
     public int ParallelAccounts { get; set; } = 3;
     public NotifyMode Notify { get; set; } = NotifyMode.ErrorsOnly;
     /// <summary>Do not download individual messages bigger than this (0 = no limit).</summary>

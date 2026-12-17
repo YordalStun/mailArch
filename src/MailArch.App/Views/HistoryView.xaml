@@ -60,6 +60,25 @@
                 </Border>
             </UniformGrid>
 
+            <!-- Compression: what it achieves, and recompressing what is already archived -->
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,0,0,0">
+                        <Button x:Name="OptimizeButton" Content="Optimize now" Click="Optimize_Click" Style="{DynamicResource AccentButtonStyle}" />
+                        <Button x:Name="StopOptimize" Content="Stop" Click="StopOptimize_Click" Margin="8,0,0,0" Visibility="Collapsed" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="Compression" Style="{StaticResource SectionTitle}" />
+                        <TextBlock x:Name="CompressionText" Style="{StaticResource Subtle}" FontSize="13" />
+                        <StackPanel x:Name="OptimizePanel" Margin="0,10,0,0" Visibility="Collapsed">
+                            <TextBlock x:Name="OptimizeStatus" FontSize="13" TextWrapping="Wrap" />
+                            <ProgressBar x:Name="OptimizeBar" Style="{StaticResource ThinBar}" Margin="0,6,0,0" />
+                        </StackPanel>
+                        <TextBlock x:Name="OptimizeLast" Style="{StaticResource Subtle}" FontSize="12.5" Margin="0,8,0,0" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
             <Grid Margin="0,16,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />

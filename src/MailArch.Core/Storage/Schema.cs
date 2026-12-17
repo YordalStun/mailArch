@@ -2,7 +2,7 @@ namespace MailArch.Core.Storage;
 
 internal static class Schema
 {
-    public const int Version = 2;
+    public const int Version = 3;
 
     public const string Sql = """
         CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
@@ -85,6 +85,12 @@ internal static class Schema
             status INTEGER NOT NULL, new_count INTEGER NOT NULL DEFAULT 0,
             error TEXT, started INTEGER, finished INTEGER,
             PRIMARY KEY(run_id, account_id));
+
+        -- Batches of message text compressed together (see MailArchive.Optimize). Blobs with codec 3
+        -- live inside one: block_id names it, block_off is where they start once it is decompressed.
+        CREATE TABLE IF NOT EXISTS blocks(
+            id INTEGER PRIMARY KEY, account_id INTEGER, pack INTEGER NOT NULL, offset INTEGER NOT NULL,
+            clen INTEGER NOT NULL, rlen INTEGER NOT NULL, created INTEGER NOT NULL);
 
         CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(
             subject, sender, recipients, body, files,

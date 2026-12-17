@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using MailArch.App.Services;
 using MailArch.Core;
+using MailArch.Core.Storage;
 
 namespace MailArch.App.Views;
 
@@ -42,6 +43,8 @@ public partial class HistoryView : UserControl, IActivatable
     {
         InitializeComponent();
         AppHost.ArchiveChanged += () => { if (IsVisible) _ = LoadAsync(); };
+        AppHost.Optimizer.Changed += ShowOptimizer;
+        Loaded += (_, _) => ShowOptimizer();
         Loaded += (_, _) => _ = LoadAsync();
     }
 
@@ -69,6 +72,11 @@ public partial class HistoryView : UserControl, IActivatable
         FOriginal.Text = Format.Bytes(stats.OriginalBytes);
         FRatio.Text = ratio > 0 ? $"{ratio:0.0}×" : "–";
         FDupes.Text = stats.Duplicates.ToString("N0");
+        CompressionText.Text = stats.Messages == 0 ? "Nothing archived yet." :
+            $"Your mailboxes hold {Format.Bytes(stats.OriginalBytes)} counting every copy in every folder, " +
+            $"{Format.Bytes(stats.UniqueBytes)} counting each message once. Copies are stored once, and the mail itself is compressed " +
+            $"{stats.CompressionRatio:0.0}× (this includes the search index). Optimizing packs similar emails together, which typically " +
+            "stores them about 40% smaller, and checks every message comes back exactly before letting the old copy go.";
 
         var maxDay = Math.Max(1, daily.Max(d => d.count));
         Daily.ItemsSource = daily.Select(d => new BarItem
@@ -90,6 +98,27 @@ public partial class HistoryView : UserControl, IActivatable
         NoRuns.Visibility = runs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Runs.Visibility = runs.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
+
+    private void ShowOptimizer()
+    {
+        var o = AppHost.Optimizer;
+        var running = o.Running;
+        OptimizeButton.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
+        StopOptimize.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+        OptimizePanel.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+        if (running && o.Current is { } p)
+        {
+            OptimizeStatus.Text = o.Describe(p);
+            OptimizeBar.IsIndeterminate = p.Total <= 0 || p.Step == OptimizeStep.Learning;
+            OptimizeBar.Value = p.Total > 0 ? Math.Clamp((double)p.Done / p.Total, 0, 1) : 0;
+        }
+        var last = o.LastSummary.Length > 0 ? o.LastSummary : AppHost.Settings.LastOptimize;
+        OptimizeLast.Text = running ? "You can keep using MailArch, and stop at any time: what is done is kept." : last;
+    }
+
+    private void Optimize_Click(object sender, RoutedEventArgs e) => AppHost.Optimizer.Start(automatic: false);
+
+    private void StopOptimize_Click(object sender, RoutedEventArgs e) => AppHost.Optimizer.Stop();
 
     private void Runs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {

@@ -17,6 +17,7 @@ public static class AppHost
     public static OAuthClient OAuth { get; private set; } = null!;
     public static ISecretProtector Protector { get; } = new DpapiProtector();
     public static Exporter Exporter { get; private set; } = null!;
+    public static OptimizerService Optimizer { get; private set; } = null!;
     public static HttpClient Http { get; } = new() { Timeout = TimeSpan.FromSeconds(60) };
 
     /// <summary>Raised on the UI thread when accounts or folders change (added, edited, synced).</summary>
@@ -30,7 +31,13 @@ public static class AppHost
         Credentials = new CredentialService(Protector, OAuth, Archive);
         Engine = new BackupEngine(Archive, Credentials, () => Settings);
         Exporter = new Exporter(Archive);
-        Engine.Completed += _ => RaiseArchiveChanged();
+        Optimizer = new OptimizerService(Archive);
+        Engine.Completed += _ =>
+        {
+            RaiseArchiveChanged();
+            if (Settings.AutoOptimize)
+                System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => Optimizer.Start(automatic: true));
+        };
         Scheduler = new Scheduler(Engine, () => Settings, LastRunStart);
         Scheduler.Start(atStartup);
     }
@@ -59,6 +66,7 @@ public static class AppHost
     public static void Stop()
     {
         Scheduler?.Dispose();
+        Optimizer?.StopAndWait(TimeSpan.FromSeconds(10));
         if (Engine?.IsRunning == true)
         {
             Engine.Cancel();

@@ -54,6 +54,7 @@ public partial class SettingsView : UserControl, IActivatable
         MaxSize.SelectedIndex = Math.Max(0, Array.FindIndex(Sizes, x => x.bytes == s.MaxMessageBytes));
         Notify.SelectedIndex = Math.Max(0, Array.FindIndex(Notifies, n => n.mode == s.Notify));
         RunOnStartup.IsChecked = s.RunOnStartup;
+        AutoOptimize.IsChecked = s.AutoOptimize;
         StartWithWindows.IsChecked = s.StartWithWindows;
         RemoteImages.IsChecked = s.LoadRemoteImages;
         ArchivePath.Text = s.ArchivePath;
@@ -83,6 +84,7 @@ public partial class SettingsView : UserControl, IActivatable
         if (MaxSize.SelectedIndex >= 0) s.MaxMessageBytes = Sizes[MaxSize.SelectedIndex].bytes;
         if (Notify.SelectedIndex >= 0) s.Notify = Notifies[Notify.SelectedIndex].mode;
         s.RunOnStartup = RunOnStartup.IsChecked == true;
+        s.AutoOptimize = AutoOptimize.IsChecked == true;
         s.StartWithWindows = StartWithWindows.IsChecked == true;
         s.LoadRemoteImages = RemoteImages.IsChecked == true;
         AppHost.SaveSettings();

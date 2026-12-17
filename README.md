@@ -10,9 +10,10 @@ and lets you read, search and export it later.
   server sent it, and checked against its hash when read.
 - **Nothing is ever deleted**: mail deleted on the server stays in the archive and is marked
   *deleted on server*.
-- **Small on disk**: messages are compressed with zstd, using a dictionary trained on each
-  account's own mail. Attachments are stored once however many messages carry them, and a
-  message found in several folders is downloaded and stored once.
+- **Small on disk**: messages are compressed with zstd, and after each backup similar mail is
+  packed together into blocks, which stores it about 40% smaller again. Attachments are stored
+  once however many messages carry them, and a message found in several folders is downloaded
+  and stored once.
 - **Viewer**: folder tree, full-text search (`from:`, `to:`, `subject:`, `filename:`,
   `has:attachment`, `is:deleted`, `before:`, `after:`), a safe preview (no scripts, remote images
   blocked until you allow them), headers and source, print or save as PDF.
@@ -250,5 +251,22 @@ history. Message content lives in append-only pack files (`packs/pack-000001.map
 and the rest, which is compressed with the account's dictionary; the split is only kept when
 putting it back together gives the original bytes exactly. Packs are flushed before the
 database commits, so a crash or power cut loses at most the message being written.
+
+**Optimizing.** New mail is stored message by message, so a backup is never held up, but then
+each email is compressed on its own and nothing it shares with similar mail (newsletter
+templates, signatures, headers) is used. Optimizing, which runs at low priority after each
+backup or from **History → Optimize now**, does three things:
+
+1. **Relearns each account's dictionary** from a spread of all its mail (on the first run, then
+   each time the account doubles), for mail not yet batched.
+2. **Packs messages together**: the text of about 1 MB of consecutive messages is compressed as
+   one zstd block. On a test set of 4,147 real emails the stored mail went from 6.7 MB to
+   4.0 MB. Before the old copies are let go, every message in the block is checked against its
+   SHA-256. Opening a message decompresses its block (about 6 ms; recent blocks are cached).
+3. **Frees space**: packs that are at least a tenth unused are rewritten, and the old file is
+   deleted only once the move is committed.
+
+It can be stopped at any time (or the PC switched off) without losing anything; the next run
+carries on. Anything less than a block's worth stays single until more mail arrives.
 
 Settings → **Verify archive** reads every message back and checks it against its hash.

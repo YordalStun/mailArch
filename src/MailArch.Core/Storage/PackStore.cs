@@ -19,6 +19,7 @@ public sealed class PackStore : IDisposable
     private readonly object _writeLock = new();
     private FileStream? _writer;
     private int _writerPack;
+    private int _minNextPack;
 
     public PackStore(string directory, long maxPackSize = DefaultMaxPackSize)
     {
@@ -78,6 +79,40 @@ public sealed class PackStore : IDisposable
         return buf;
     }
 
+    /// <summary>
+    /// Closes the pack being written; the next blob starts a new one. Returns the highest pack number
+    /// so far: those packs are never appended to again, so they can be rewritten safely.
+    /// </summary>
+    public int StartNewPack()
+    {
+        lock (_writeLock)
+        {
+            var last = Math.Max(_writerPack, List().Select(p => p.pack).DefaultIfEmpty(0).Max());
+            _writer?.Flush(flushToDisk: true);
+            _writer?.Dispose();
+            _writer = null;
+            _writerPack = last;
+            _minNextPack = last + 1;
+            return last;
+        }
+    }
+
+    /// <summary>Pack files with their sizes.</summary>
+    public List<(int pack, long size)> List() =>
+        Directory.EnumerateFiles(_dir, "pack-*.mapk")
+            .Select(f => (ok: int.TryParse(System.IO.Path.GetFileNameWithoutExtension(f).AsSpan(5), out var n), n, size: new FileInfo(f).Length))
+            .Where(x => x.ok).Select(x => (x.n, x.size)).OrderBy(x => x.n).ToList();
+
+    /// <summary>Deletes a pack nothing refers to any more (after its contents were moved and committed).</summary>
+    public void Delete(int pack)
+    {
+        lock (_writeLock)
+        {
+            if (_writer != null && pack == _writerPack) throw new InvalidOperationException("Cannot delete the pack being written.");
+            File.Delete(PathOf(pack));
+        }
+    }
+
     public long TotalBytes() =>
         Directory.EnumerateFiles(_dir, "pack-*.mapk").Sum(f => new FileInfo(f).Length);
 
@@ -92,13 +127,13 @@ public sealed class PackStore : IDisposable
             var last = Directory.EnumerateFiles(_dir, "pack-*.mapk")
                 .Select(f => int.TryParse(System.IO.Path.GetFileNameWithoutExtension(f).AsSpan(5), out var n) ? n : 0)
                 .DefaultIfEmpty(0).Max();
-            if (last > 0 && new FileInfo(PathOf(last)).Length + incoming <= _maxPackSize)
+            if (last > 0 && last >= _minNextPack && new FileInfo(PathOf(last)).Length + incoming <= _maxPackSize)
             {
                 _writerPack = last;
                 _writer = Open(last, create: false);
                 return _writer;
             }
-            _writerPack = last;
+            _writerPack = Math.Max(last, _minNextPack - 1);
         }
 
         _writer?.Flush(flushToDisk: true);

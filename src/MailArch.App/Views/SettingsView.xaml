@@ -72,6 +72,16 @@
 
             <Border Style="{StaticResource Row}">
                 <DockPanel>
+                    <CheckBox DockPanel.Dock="Right" x:Name="AutoOptimize" Click="Changed" VerticalAlignment="Center" />
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Text="Optimize after each backup" Style="{StaticResource RowTitle}" />
+                        <TextBlock Style="{StaticResource Subtle}" FontSize="13" Text="Packs new mail together with similar mail, which stores it about 40% smaller, and frees unused space. Runs in the background at low priority; the History page shows its progress." />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
                     <CheckBox DockPanel.Dock="Right" x:Name="KeepDeleted" IsChecked="True" IsEnabled="False" VerticalAlignment="Center" />
                     <StackPanel Margin="0,0,16,0">
                         <TextBlock Text="Keep mail deleted on the server" Style="{StaticResource RowTitle}" />

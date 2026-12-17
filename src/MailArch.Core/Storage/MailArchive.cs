@@ -28,7 +28,7 @@ public sealed class MessageQuery
 /// transactions that are committed by <see cref="Checkpoint"/>. Reads (viewer, export)
 /// use a second connection, so browsing stays fast while a backup is running.
 /// </summary>
-public sealed class MailArchive : IDisposable
+public sealed partial class MailArchive : IDisposable
 {
     public const int DictionarySampleCount = 1000;
     private const int SampleBytes = 32 * 1024;
@@ -66,7 +66,10 @@ public sealed class MailArchive : IDisposable
 
         _packs = new PackStore(Path.Combine(root, "packs"));
         var ends = new Dictionary<int, long>();
-        using (var r = Cmd(_db, null, "SELECT pack, MAX(offset + clen) FROM blobs GROUP BY pack").ExecuteReader())
+        using (var r = Cmd(_db, null, """
+                   SELECT pack, MAX(e) FROM (SELECT pack, offset + clen AS e FROM blobs WHERE codec<>3
+                                             UNION ALL SELECT pack, offset + clen FROM blocks) GROUP BY pack
+                   """).ExecuteReader())
             while (r.Read()) ends[r.GetInt32(0)] = r.GetInt64(1);
         _packs.Recover(ends);
 
@@ -88,6 +91,12 @@ public sealed class MailArchive : IDisposable
             while (r.Read()) cols.Add(r.GetString(1));
         if (!cols.Contains("options"))
             Exec(_db, null, "ALTER TABLE accounts ADD COLUMN options TEXT");
+        cols.Clear();
+        using (var r = Cmd(_db, null, "PRAGMA table_info(blobs)").ExecuteReader())
+            while (r.Read()) cols.Add(r.GetString(1));
+        if (!cols.Contains("block_id"))
+            Exec(_db, null, "ALTER TABLE blobs ADD COLUMN block_id INTEGER; ALTER TABLE blobs ADD COLUMN block_off INTEGER;");
+        Exec(_db, null, "CREATE INDEX IF NOT EXISTS blobs_pack ON blobs(pack, offset)");
         Exec(_db, null, "UPDATE meta SET value=$v WHERE key='schema' AND CAST(value AS INTEGER) < $v", ("$v", Schema.Version.ToString()));
     }
 
@@ -647,18 +656,36 @@ public sealed class MailArchive : IDisposable
 
     private byte[] ReadBlob(byte[] hash)
     {
+        // Optimize can move data between pack files; a read that raced a move just looks again.
+        for (var attempt = 0; ; attempt++)
+        {
+            try { return ReadBlobOnce(hash); }
+            catch (Exception e) when (attempt < 2 && e is FileNotFoundException or IOException) { }
+        }
+    }
+
+    private byte[] ReadBlobOnce(byte[] hash)
+    {
         BlobCodec codec;
-        long? dictId;
+        long? dictId, blockId;
         PackRef pr;
-        int rlen;
+        int rlen, blockOff;
         lock (_readGate)
         {
-            using var r = Cmd(_rdb, null, "SELECT codec, dict_id, pack, offset, clen, rlen FROM blobs WHERE hash=$h", ("$h", hash)).ExecuteReader();
+            using var r = Cmd(_rdb, null, "SELECT codec, dict_id, pack, offset, clen, rlen, block_id, block_off FROM blobs WHERE hash=$h", ("$h", hash)).ExecuteReader();
             if (!r.Read()) throw new InvalidDataException("A stored blob is missing from the index.");
             codec = (BlobCodec)r.GetInt32(0);
             dictId = r.IsDBNull(1) ? null : r.GetInt64(1);
             pr = new PackRef(r.GetInt32(2), r.GetInt64(3), r.GetInt32(4));
             rlen = r.GetInt32(5);
+            blockId = r.IsDBNull(6) ? null : r.GetInt64(6);
+            blockOff = r.IsDBNull(7) ? 0 : r.GetInt32(7);
+        }
+        if (codec == BlobCodec.Block)
+        {
+            var block = GetBlock(blockId ?? throw new InvalidDataException("A batched blob has no block."));
+            if (blockOff + rlen > block.Length) throw new InvalidDataException("A batched blob runs past its block.");
+            return block.AsSpan(blockOff, rlen).ToArray();
         }
         var data = _packs.Read(pr);
         return Codec.Decompress(codec, data, rlen, dictId is { } d ? GetDictionary(d) : null);
@@ -683,7 +710,8 @@ public sealed class MailArchive : IDisposable
                        (SELECT COALESCE(SUM(m.raw_size),0) FROM locations l JOIN messages m ON m.id=l.message_id),
                        (SELECT COUNT(*) FROM locations) - (SELECT COUNT(*) FROM messages),
                        (SELECT COUNT(*) FROM parts WHERE inline=0),
-                       (SELECT COUNT(DISTINCT blob_hash) FROM parts WHERE inline=0)
+                       (SELECT COUNT(DISTINCT blob_hash) FROM parts WHERE inline=0),
+                       (SELECT COALESCE(SUM(raw_size),0) FROM messages)
                 """).ExecuteReader())
             {
                 r.Read();
@@ -692,6 +720,7 @@ public sealed class MailArchive : IDisposable
                 s.Duplicates = Math.Max(0, r.GetInt64(2));
                 s.Attachments = r.GetInt64(3);
                 s.UniqueAttachments = r.GetInt64(4);
+                s.UniqueBytes = r.GetInt64(5);
             }
             var dbFile = new FileInfo(Path.Combine(Root, "archive.db"));
             s.StoredBytes = _packs.TotalBytes() + (dbFile.Exists ? dbFile.Length : 0);

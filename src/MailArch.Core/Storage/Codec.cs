@@ -8,6 +8,7 @@ public enum BlobCodec : byte
     Stored = 0,     // incompressible (jpg, zip, ...), kept as is
     Zstd = 1,
     ZstdDict = 2,   // zstd with a trained per-account dictionary
+    Block = 3,      // inside a block of many messages compressed together (blocks table)
 }
 
 /// <summary>

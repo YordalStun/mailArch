@@ -239,7 +239,7 @@ li.doing .dot{border-color:var(--acc);background:conic-gradient(var(--acc) 0 50%
 
 <script>
 {
-const NOW={title:"Receiver moved to free Workers KV; one address takes many mailboxes, 57 tests passing",detail:"Next: set it up on your Cloudflare account and forward your mailboxes to one address"};
+const NOW={title:"Optimize: similar mail packed together, about 40% smaller, 57 tests passing",detail:"Runs after each backup and from History, with progress. Lossless JPEG packing waits on approval of a library"};
 const PHASES=[
  ["Plan and design",[
   ["done","Settle app style, sign-in, deletion and secret handling"],
@@ -268,6 +268,8 @@ const PHASES=[
   ["doing","Thunderbird link: back up what Thunderbird downloads, start it, refresh it, keep its sync settings","Built and tested against Thunderbird-format files; still to try with real Thunderbird on Windows"],
   ["done","Import MBOX files, Maildir and .eml folders, then keep importing new mail"],
   ["doing","Forward receiver on Cloudflare: forward any mailbox to your own domain","Stores in Workers KV (free, no card, no R2). Built and tested; still to try on a real Cloudflare account"],
+  ["done","Optimize: pack similar mail into 1 MB blocks, relearn dictionaries, free space","Recompresses mail already archived; every message checked byte for byte; progress on the History page"],
+  ["todo","Lossless JPEG packing (JPEG XL), about 20% off photos","Needs the libjxl library added; waiting on your OK"],
   ["done","Several mailboxes into one address, each with its own folder and its own unwrap setting","Mailbox found from Outlook, Gmail and redirect headers; new ones added by themselves"],
   ["done","Tell plain forwards from forwarded attachments, unwrap originals byte for byte"],
   ["done","Drafts, Spam, Trash and every custom folder"],

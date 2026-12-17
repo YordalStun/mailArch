@@ -240,12 +240,17 @@ public sealed class BackupRun
 public sealed class ArchiveStats
 {
     public long Messages { get; set; }
+    /// <summary>Every copy counted: what the mailboxes hold (a message in three folders counts three times).</summary>
     public long OriginalBytes { get; set; }
+    /// <summary>Each message counted once.</summary>
+    public long UniqueBytes { get; set; }
     public long StoredBytes { get; set; }
     public long Duplicates { get; set; }
     public long Attachments { get; set; }
     public long UniqueAttachments { get; set; }
     public double Ratio => StoredBytes == 0 ? 0 : (double)OriginalBytes / StoredBytes;
+    /// <summary>How much smaller the archive is than one copy of each message: the compression alone.</summary>
+    public double CompressionRatio => StoredBytes == 0 ? 0 : (double)UniqueBytes / StoredBytes;
 }
 
 /// <summary>Encrypts secrets at rest. On Windows this is DPAPI (current user).</summary>
