@@ -11,6 +11,7 @@ public sealed class WebImportLimits
     public long MaxShotBytes { get; init; } = 3L * 1024 * 1024;
     public long MaxMetaBytes { get; init; } = 16 * 1024;
     public long MaxStatusBytes { get; init; } = 64 * 1024;
+    public long MaxLogBytes { get; init; } = 1024 * 1024;
     public long MaxTotalBytes { get; init; } = 600L * 1024 * 1024;
 }
 
@@ -40,6 +41,8 @@ public sealed class ImportReport
     /// <summary>Files that were refused, and why. Never read.</summary>
     public List<string> Rejected { get; } = [];
     public CaptureDone? Done { get; set; }
+    /// <summary>The capture tool's log, as plain text with control characters removed (null if there was none).</summary>
+    public string? Log { get; set; }
 }
 
 /// <summary>
@@ -87,6 +90,11 @@ public static partial class WebImport
             var f = (FileInfo)e;
             if (name == CaptureProtocol.DoneFile) { done = f; continue; }
             if (name == CaptureProtocol.ProgressFile) continue;
+            if (name == CaptureProtocol.LogFile)
+            {
+                report.Log = ReadCapped(f, limits.MaxLogBytes) is { } logBytes ? PlainText(logBytes) : "(the log was too big to read)";
+                continue;
+            }
             var m = ResultName().Match(name);
             if (!m.Success) { report.Rejected.Add($"{Show(name)}: unexpected file"); continue; }
             var n = int.Parse(m.Groups[1].Value);
@@ -182,6 +190,21 @@ public static partial class WebImport
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
+    }
+
+    /// <summary>Text only: UTF-8, control characters (other than line breaks and tabs) and direction overrides removed.</summary>
+    public static string PlainText(byte[] bytes)
+    {
+        var text = System.Text.Encoding.UTF8.GetString(bytes);
+        var sb = new System.Text.StringBuilder(text.Length);
+        foreach (var c in text)
+        {
+            if (c is '\n' or '\t') sb.Append(c);
+            else if (c == '\r') continue;
+            else if (char.IsControl(c) || c is >= '\u202A' and <= '\u202E' or >= '\u2066' and <= '\u2069') sb.Append('?');
+            else sb.Append(c);
+        }
+        return sb.ToString();
     }
 
     private static ImportedItem Fail(CaptureItem item, string error, bool permanent) =>

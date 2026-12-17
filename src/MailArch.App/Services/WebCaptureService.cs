@@ -42,6 +42,8 @@ public sealed class WebCaptureService(MailArchive archive)
     private static string ToolsDir => Path.Combine(Root, "tools");
     private static string RunDir => Path.Combine(Root, "run");
     private static string CaptureExe => Path.Combine(ToolsDir, "MailArch.Capture.exe");
+    /// <summary>One log per sandbox run: what MailArch saw, then the capture tool's own log.</summary>
+    public static string LogsDir => Path.Combine(Root, "logs");
 
     private CancellationTokenSource? _cts;
     private Task? _task;
@@ -293,8 +295,20 @@ public sealed class WebCaptureService(MailArchive archive)
 
     private async Task<WebRunResult> RunSandboxAsync(List<WebEntry> entries, CaptureConnection connection, CancellationToken ct)
     {
-        if (SandboxProcesses.Any(n => Process.GetProcessesByName(n).Length > 0))
+        var log = new System.Text.StringBuilder();
+        var clock = Stopwatch.StartNew();
+        void L(string line) => log.Append($"[{clock.Elapsed:mm\\:ss}] ").AppendLine(line);
+        L($"MailArch {typeof(WebCaptureService).Assembly.GetName().Version}, Windows {Environment.OSVersion.Version}, " +
+          $"edition {Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "EditionID", "?")}");
+        L($"Connection: {connection}. {entries.Count} item(s): {entries.Count(e => e.Kind == WebKind.Image)} pictures, {entries.Count(e => e.Kind == WebKind.Page)} pages.");
+        L($"Capture tool: {(File.Exists(CaptureExe) ? new FileInfo(CaptureExe).Length.ToString("N0") + " bytes" : "MISSING")}; Tor: {FindTor() ?? "MISSING"}");
+        var already = RunningSandboxProcesses();
+        if (already.Count > 0)
+        {
+            L("Windows Sandbox was already running (" + string.Join(", ", already) + "), so this run did not start.");
+            SaveLog(log, null);
             return new WebRunResult { Error = "Windows Sandbox is already open (only one can run at a time). It will try again later.", Check = "" };
+        }
 
         var (job, items) = WebCaptureJobs.Build(entries, connection);
         var jobDir = Path.Combine(RunDir, "job");
@@ -305,8 +319,17 @@ public sealed class WebCaptureService(MailArchive archive)
             Directory.CreateDirectory(d);
         }
         File.WriteAllText(Path.Combine(jobDir, CaptureProtocol.JobFile), JsonSerializer.Serialize(job, CaptureProtocol.Json));
+        // The sandbox runs this at sign-in: the tool, with everything it prints sent to log.txt
+        // (so even a tool that cannot start leaves a trace), then shuts the sandbox down.
+        File.WriteAllText(Path.Combine(jobDir, "run.cmd"),
+            "@echo off\r\n" +
+            "echo Sandbox started %DATE% %TIME% as %USERNAME% > C:\\MailArch\\out\\log.txt\r\n" +
+            "\"C:\\MailArch\\tools\\MailArch.Capture.exe\" --job C:\\MailArch\\job --out C:\\MailArch\\out --tools C:\\MailArch\\tools >> C:\\MailArch\\out\\log.txt 2>&1\r\n" +
+            "echo Capture tool exit code %ERRORLEVEL% >> C:\\MailArch\\out\\log.txt\r\n" +
+            "shutdown /s /t 0\r\n");
         var wsb = Path.Combine(RunDir, "capture.wsb");
         File.WriteAllText(wsb, SandboxConfig(jobDir, outDir));
+        L("Starting Windows Sandbox with " + wsb);
 
         Report(connection == CaptureConnection.Tor ? "Starting Windows Sandbox and connecting to Tor…" : "Starting Windows Sandbox…", -1);
         Process.Start(new ProcessStartInfo(wsb) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Minimized });
@@ -316,24 +339,35 @@ public sealed class WebCaptureService(MailArchive archive)
         if (deadline > DateTime.UtcNow.AddMinutes(90)) deadline = DateTime.UtcNow.AddMinutes(90);
         var startedAt = DateTime.UtcNow;
         DateTime? doneAt = null;
+        var seen = "";
+        string ended;
         while (true)
         {
             await Task.Delay(2000, ct);
+            var now = string.Join(", ", RunningSandboxProcesses());
+            if (now != seen) { L("Sandbox processes: " + (now.Length > 0 ? now : "none")); seen = now; }
             if (WebImport.ReadProgress(outDir) is { } p)
                 Report(p.Stage ?? "Working…", p.Total > 0 ? (double)p.Done / p.Total : -1);
-            var running = SandboxProcesses.Any(n => Process.GetProcessesByName(n).Length > 0);
-            if (doneAt == null && File.Exists(Path.Combine(outDir, CaptureProtocol.DoneFile))) doneAt = DateTime.UtcNow;
+            var running = now.Length > 0;
+            if (doneAt == null && File.Exists(Path.Combine(outDir, CaptureProtocol.DoneFile))) { doneAt = DateTime.UtcNow; L("The capture tool reported it is done."); }
             // The sandbox shut itself down (it may take a while to appear at first).
-            if (!running && (doneAt != null || DateTime.UtcNow - startedAt > TimeSpan.FromMinutes(3))) break;
-            if (doneAt != null && DateTime.UtcNow - doneAt > TimeSpan.FromSeconds(60)) { KillSandbox(); break; }
-            if (DateTime.UtcNow > deadline) { KillSandbox(); break; }
+            if (!running && doneAt != null) { ended = "The sandbox shut itself down."; break; }
+            if (!running && DateTime.UtcNow - startedAt > TimeSpan.FromMinutes(3)) { ended = "No sandbox running and no report after 3 minutes."; break; }
+            if (doneAt != null && DateTime.UtcNow - doneAt > TimeSpan.FromSeconds(60)) { KillSandbox(); ended = "The sandbox did not shut down within a minute of finishing, so it was closed."; break; }
+            if (DateTime.UtcNow > deadline) { KillSandbox(); ended = "Time limit reached, so the sandbox was closed."; break; }
         }
+        L(ended);
         await Task.Delay(1000, ct); // let file handles go
 
         Report("Checking what the sandbox saved…", -1);
         var report = WebImport.Import(outDir, items);
         var result = WebCaptureJobs.Apply(archive, report, connection, DateTimeOffset.UtcNow);
         WebImport.Clear(outDir);
+        L($"Results: {result.Saved} saved, {result.Failed} failed, {result.NotReached} not reached, {result.Refused} file(s) refused.");
+        foreach (var r in report.Rejected.Take(50)) L("Refused: " + r);
+        L("Connection check: " + result.Check + (result.Error != null ? " | " + result.Error : ""));
+        if (report.Done?.Checks is { } checks) foreach (var c in checks) L("  " + c);
+        SaveLog(log, report.Log);
         return result;
     }
 
@@ -360,10 +394,30 @@ public sealed class WebCaptureService(MailArchive archive)
                 <MappedFolder><HostFolder>{X(outDir)}</HostFolder><SandboxFolder>C:\MailArch\out</SandboxFolder><ReadOnly>false</ReadOnly></MappedFolder>
               </MappedFolders>
               <LogonCommand>
-                <Command>C:\MailArch\tools\MailArch.Capture.exe --job C:\MailArch\job --out C:\MailArch\out --tools C:\MailArch\tools --shutdown</Command>
+                <Command>cmd.exe /c C:\MailArch\job\run.cmd</Command>
               </LogonCommand>
             </Configuration>
             """;
+    }
+
+    private static List<string> RunningSandboxProcesses() =>
+        SandboxProcesses.Where(n => Process.GetProcessesByName(n).Length > 0).ToList();
+
+    /// <summary>Path of the newest log, if any.</summary>
+    public static string? LatestLog() =>
+        Directory.Exists(LogsDir) ? Directory.GetFiles(LogsDir, "capture-*.txt").OrderDescending().FirstOrDefault() : null;
+
+    private static void SaveLog(System.Text.StringBuilder log, string? sandboxLog)
+    {
+        try
+        {
+            Directory.CreateDirectory(LogsDir);
+            log.AppendLine().AppendLine("──────── Log from inside the sandbox (untrusted text) ────────");
+            log.AppendLine(sandboxLog ?? "(none: the capture tool did not leave a log, so it may not have started)");
+            File.WriteAllText(Path.Combine(LogsDir, $"capture-{DateTime.Now:yyyyMMdd-HHmmss}.txt"), log.ToString());
+            foreach (var old in Directory.GetFiles(LogsDir, "capture-*.txt").OrderDescending().Skip(30)) File.Delete(old);
+        }
+        catch (IOException) { }
     }
 
     private static void KillSandbox()

@@ -70,6 +70,7 @@ internal sealed class Tor : IDisposable
         p.OutputDataReceived += (_, e) =>
         {
             var line = e.Data ?? "";
+            if (line.Length > 0) Log.Write("tor: " + line);
             var i = line.IndexOf("Bootstrapped ", StringComparison.Ordinal);
             if (i >= 0 && int.TryParse(new string(line[(i + 13)..].TakeWhile(char.IsDigit).ToArray()), out var pct) && pct > last)
             {
@@ -80,8 +81,9 @@ internal sealed class Tor : IDisposable
             if (line.Contains("[err]")) ready.TrySetException(new InvalidOperationException("Tor: " + line));
         };
         p.EnableRaisingEvents = true;
-        p.Exited += (_, _) => ready.TrySetException(new InvalidOperationException("Tor stopped"));
+        p.Exited += (_, _) => ready.TrySetException(new InvalidOperationException($"Tor stopped (exit code {SafeExitCode(p)})"));
         p.BeginOutputReadLine();
+        p.ErrorDataReceived += (_, e) => { if (!string.IsNullOrEmpty(e.Data)) Log.Write("tor (error): " + e.Data); };
         p.BeginErrorReadLine();
 
         var done = await Task.WhenAny(ready.Task, Task.Delay(timeout));
@@ -110,6 +112,11 @@ internal sealed class Tor : IDisposable
         {
             return (false, "could not reach check.torproject.org: " + e.Message);
         }
+    }
+
+    private static string SafeExitCode(Process p)
+    {
+        try { return p.ExitCode.ToString(); } catch { return "?"; }
     }
 
     public static HttpMessageHandler Handler(bool viaTor) => new SocketsHttpHandler

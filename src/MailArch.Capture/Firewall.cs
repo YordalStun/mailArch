@@ -75,9 +75,9 @@ internal static class Firewall
                      "advfirewall set allprofiles firewallpolicy blockinbound,blockoutbound",
                      "advfirewall set allprofiles settings inboundusernotification disable",
                  })
-            Run(args, problems);
+            Run(args, problems, log);
         if (mode == CaptureConnection.Tor && torExe == null) { problems.Add("Tor is missing"); return problems; }
-        foreach (var rule in Rules(mode, torExe ?? "", dnsServers)) Run(rule, problems);
+        foreach (var rule in Rules(mode, torExe ?? "", dnsServers)) Run(rule, problems, log);
         return problems;
     }
 
@@ -92,15 +92,16 @@ internal static class Firewall
         var rules = Rules(CaptureConnection.Tor, @"C:\Windows\System32\notepad.exe", [], name)
             .Concat(Rules(CaptureConnection.Direct, "", [IPAddress.Parse("172.20.0.1")], name))
             .Select(r => r.Replace("enable=yes", "enable=no"));
-        foreach (var rule in rules) Run(rule, problems);
+        foreach (var rule in rules) Run(rule, problems, Console.WriteLine);
         foreach (var suffix in new[] { "Tor", "no home network", "internet", "DNS UDP", "DNS TCP" })
             Netsh($"advfirewall firewall delete rule name=\"{name}: {suffix}\"");
         return problems;
     }
 
-    private static void Run(string args, List<string> problems)
+    private static void Run(string args, List<string> problems, Action<string> log)
     {
         var (code, output) = Netsh(args);
+        log($"netsh {(args.Length > 160 ? args[..160] + "…" : args)} -> exit {code}{(code != 0 ? ": " + output.Trim() : "")}");
         if (code != 0) problems.Add($"netsh {string.Join(" ", args.Split(' ')[0..4])}: {output.Trim()}");
     }
 

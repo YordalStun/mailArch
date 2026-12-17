@@ -147,6 +147,7 @@
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="WebSetupButton" Content="Set up" Click="WebSetup_Click" Style="{DynamicResource AccentButtonStyle}" />
                             <Button x:Name="WebTestButton" Content="Check connection" Click="WebTest_Click" Margin="8,0,0,0" />
+                            <Button x:Name="WebLogsButton" Content="Open logs" Click="WebLogs_Click" Margin="8,0,0,0" />
                         </StackPanel>
                         <StackPanel Margin="0,0,16,0">
                             <TextBlock Text="Sandbox and Tor" Style="{StaticResource RowTitle}" />

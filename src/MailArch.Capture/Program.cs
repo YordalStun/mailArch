@@ -28,9 +28,12 @@ if (opts.Has("--check-firewall-rules"))
 var outDir = opts.Get("--out") ?? throw new ArgumentException("--out is required");
 var done = new CaptureDone();
 var checks = new List<string>();
+void Check(string c) { checks.Add(c); Log.Write("check: " + c); }
 var exitCode = 1;
 var watch = Stopwatch.StartNew();
-var log = (string s) => Console.WriteLine($"[{watch.Elapsed:mm\\:ss}] {s}");
+var log = (string s) => Log.Write(s);
+log($"MailArch capture tool {typeof(Log).Assembly.GetName().Version}, {Environment.OSVersion}, user {Environment.UserName}, " +
+    $"administrator: {Environment.IsPrivilegedProcess}, args: {string.Join(' ', args)}");
 Tor? tor = null;
 Browser? browser = null;
 HttpClient? http = null;
@@ -68,7 +71,7 @@ try
         if (viaTor && torExe != null) torExe = Tor.CopyToLocalDisk(torExe, Path.Combine(temp, "tor-bin")); // firewall rules match local paths reliably
         var fw = Firewall.LockDown(job.Connection, torExe, NetCheck.DnsServers(), log);
         if (fw.Count > 0) throw new Fatal("The firewall could not be set: " + string.Join("; ", fw));
-        checks.Add("Firewall: everything blocked except " + (viaTor ? "Tor" : "the public internet"));
+        Check("Firewall: everything blocked except " + (viaTor ? "Tor" : "the public internet"));
 
         // 2. Tor.
         if (viaTor)
@@ -82,28 +85,30 @@ try
         {
             var (isTor, detail) = await Tor.Check(http);
             done.TorConnected = isTor;
-            checks.Add("Tor: " + detail);
+            Check("Tor: " + detail);
             if (!isTor) throw new Fatal("Could not confirm the connection goes through Tor: " + detail);
         }
 
         // 3. Prove it.
         Progress("Checking the home network can't be reached");
-        var reachable = await NetCheck.HomeNetworkReachable(NetCheck.HomeAddresses(), allowDns: !viaTor);
+        var home = NetCheck.HomeAddresses();
+        log("Home network addresses tried: " + string.Join(", ", home));
+        var reachable = await NetCheck.HomeNetworkReachable(home, allowDns: !viaTor);
         done.HomeNetworkBlocked = reachable.Count == 0;
-        checks.Add(reachable.Count == 0 ? "Home network: blocked" : "Home network: REACHABLE " + string.Join(", ", reachable.Take(5)));
+        Check(reachable.Count == 0 ? "Home network: blocked" : "Home network: REACHABLE " + string.Join(", ", reachable.Take(5)));
         if (reachable.Count > 0) throw new Fatal("The home network could be reached from the sandbox, so nothing was fetched");
         if (viaTor)
         {
             var leaks = await NetCheck.DirectReachable();
             done.DirectBlocked = leaks.Count == 0;
-            checks.Add(leaks.Count == 0 ? "Outside Tor: blocked" : "Outside Tor: REACHABLE " + string.Join(", ", leaks));
+            Check(leaks.Count == 0 ? "Outside Tor: blocked" : "Outside Tor: REACHABLE " + string.Join(", ", leaks));
             if (leaks.Count > 0) throw new Fatal("The internet could be reached without Tor, so nothing was fetched");
         }
     }
     else
     {
         http = new HttpClient(Tor.Handler(false)) { Timeout = Timeout.InfiniteTimeSpan };
-        checks.Add("Test run: no network checks");
+        Check("Test run: no network checks");
     }
 
     // 4. Fetch. Pictures first, a few at a time; then pages, one at a time.
@@ -117,6 +122,7 @@ try
             var r = testLocal || Images.Allowed(new Uri(item.Url))
                 ? await images.Fetch(item.Url, job.MaxImageBytes, CancellationToken.None, testLocal)
                 : new ImageResult(false, 0, null, null, null, "address not allowed", true);
+            log($"picture {item.N}: {(r.Ok ? $"saved, {r.Data!.Length:N0} bytes" : $"not saved ({r.Status}) {r.Error}")}");
             if (r.Ok) Write(item.N, "body", r.Data!);
             WriteMeta(item.N, new CaptureMeta { Ok = r.Ok, Status = r.Status, Type = r.Type, FinalUrl = r.FinalUrl, Error = r.Error, Permanent = r.Permanent });
         }
@@ -136,6 +142,7 @@ try
         foreach (var item in pages)
         {
             var r = await browser.Capture(item.Url, job, CancellationToken.None);
+            log($"page {item.N}: {(r.Ok ? $"saved, {r.Mhtml!.Length:N0} bytes" : $"not saved ({r.Status}) {r.Error}")}");
             if (r.Ok)
             {
                 Write(item.N, "body", r.Mhtml!);
@@ -188,6 +195,17 @@ void WriteMeta(int n, CaptureMeta meta)
 }
 
 internal sealed class Fatal(string message) : Exception(message);
+
+/// <summary>Everything the tool does, on the console. MailArch starts it with the console sent to log.txt in the results folder.</summary>
+internal static class Log
+{
+    private static readonly Stopwatch Watch = Stopwatch.StartNew();
+    private static readonly object Gate = new();
+    public static void Write(string s)
+    {
+        lock (Gate) Console.WriteLine($"[{Watch.Elapsed:mm\\:ss\\.f}] {s}");
+    }
+}
 
 internal sealed class Args
 {

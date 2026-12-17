@@ -120,6 +120,7 @@ public partial class SettingsView : UserControl, IActivatable
         WebSetupButton.IsEnabled = !_settingUp;
         WebTestButton.Visibility = state == WebSetupState.Ready ? Visibility.Visible : Visibility.Collapsed;
         WebTestButton.IsEnabled = !w.Running;
+        WebLogsButton.Visibility = Directory.Exists(WebCaptureService.LogsDir) ? Visibility.Visible : Visibility.Collapsed;
         if (_settingUp) return;
         WebSetupText.Text = w.Running ? w.Status
             : state == WebSetupState.Ready
@@ -150,6 +151,14 @@ public partial class SettingsView : UserControl, IActivatable
     }
 
     private void WebTest_Click(object sender, RoutedEventArgs e) => AppHost.WebCapture.Start(automatic: false, checkOnly: true);
+
+    /// <summary>Shows the newest capture log selected in Explorer (one log per sandbox run).</summary>
+    private void WebLogs_Click(object sender, RoutedEventArgs e)
+    {
+        Directory.CreateDirectory(WebCaptureService.LogsDir);
+        var latest = WebCaptureService.LatestLog();
+        Process.Start(new ProcessStartInfo("explorer.exe", latest != null ? $"/select,\"{latest}\"" : $"\"{WebCaptureService.LogsDir}\"") { UseShellExecute = true });
+    }
 
     private void DailyTime_LostFocus(object sender, RoutedEventArgs e)
     {

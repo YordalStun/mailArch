@@ -12,6 +12,7 @@ namespace MailArch.Core.Web;
 /// Results folder, flat, nothing else allowed:
 ///   progress.json        - while running: how far it got
 ///   done.json            - at the end: the network self-check and any fatal error
+///   log.txt              - what the tool did (its console), for troubleshooting
 ///   N.meta               - for job item N: what happened (JSON, <see cref="CaptureMeta"/>)
 ///   N.body               - the image, or the page as MHTML (or HTML)
 ///   N.shot               - pages only: a picture of the page (JPEG or PNG)
@@ -21,6 +22,8 @@ public static class CaptureProtocol
     public const string JobFile = "job.json";
     public const string ProgressFile = "progress.json";
     public const string DoneFile = "done.json";
+    /// <summary>The capture tool's console, for troubleshooting. Kept only as plain text in MailArch's logs folder.</summary>
+    public const string LogFile = "log.txt";
 
 #if !CAPTURE_TOOL
     public static readonly JsonSerializerOptions Json = new()

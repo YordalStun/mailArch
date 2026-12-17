@@ -136,6 +136,18 @@ public sealed partial class WebImportTests : IDisposable
     }
 
     [Fact]
+    public void The_tools_log_is_kept_as_plain_text_only()
+    {
+        GoodResults();
+        Put("log.txt", "[00:01] netsh ok\r\n\u001b[31mred\u0007 \u202Eevil\n");
+        var r = WebImport.Import(_out, Job);
+        Assert.Empty(r.Rejected);
+        Assert.Equal("[00:01] netsh ok\n?[31mred? ?evil\n", r.Log);
+        using (var f = File.Create(Path.Combine(_out, "log.txt"))) f.SetLength(2L * 1024 * 1024);
+        Assert.Equal("(the log was too big to read)", WebImport.Import(_out, Job).Log);
+    }
+
+    [Fact]
     public void A_flood_of_files_is_not_read()
     {
         for (var i = 0; i < 500; i++) Put($"junk{i}", "x");
