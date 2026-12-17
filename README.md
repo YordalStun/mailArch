@@ -282,6 +282,13 @@ Each sandbox run takes up to 1,200 pictures and 300 pages (12 pictures and 4 pag
 stops starting new ones after 2½ hours; runs repeat until nothing is left or you press Stop.
 Results are checked and saved one at a time, so a large run never has to fit in memory.
 
+Nothing is kept twice. Tracking tags (`utm_…`, `fbclid`, `mc_eid` and similar) are removed from
+links, so the same page linked from many newsletters is one address. Each address is fetched once.
+Links that end up at the same page (click-tracking redirects) share one saved copy. Pictures and
+fonts inside saved pages are stored separately by content, so a logo used by a thousand pages, or a
+picture that is also an attachment, is kept once. Pages are put back together exactly when opened.
+JPEGs among them are packed with JPEG XL like attachments.
+
 ## Third-party code
 
 MailKit/MimeKit (MIT), ZstdSharp (MIT), Microsoft.Data.Sqlite (MIT), HtmlSanitizer and

@@ -1,4 +1,6 @@
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 using MailArch.Core.Web;
 using MimeKit;
 
@@ -131,8 +133,35 @@ public sealed partial class MailArchive
     }
 
     /// <summary>Stores what was saved for a web address. Content must already have passed <see cref="WebImport"/>.</summary>
+    /// <summary>Content type of a saved page whose pictures and fonts are stored separately (see <see cref="ReadWebPage"/>).</summary>
+    public const string SplitPageType = "text/html; parts";
+    private const string PartMark = "mailarch-part:";
+
     public void SaveWeb(long webId, byte[] content, string contentType, string? title, byte[]? screenshot, DateTimeOffset captured, string? finalUrl)
     {
+        // Another link already led to this same page (a tracking redirect, say): share its copy.
+        if (contentType == "text/html" && finalUrl != null && SavedPageAt(finalUrl, webId) is { } same)
+        {
+            lock (_gate)
+            {
+                EnsureTx();
+                Cmd(_db, _tx, """
+                    UPDATE web SET status=1, captured=$c, final_url=$f, title=$t, content_type=$ct, blob_hash=$b, shot_hash=$s, size=0, note=NULL
+                    WHERE id=$id
+                    """, ("$c", captured.ToUnixTimeMilliseconds()), ("$f", finalUrl), ("$t", title ?? same.Title), ("$ct", same.ContentType),
+                    ("$b", same.BlobHash), ("$s", same.ShotHash), ("$id", webId)).Run();
+                Checkpoint();
+            }
+            return;
+        }
+
+        // Pictures and fonts inside a page become blobs of their own, so a logo used by a thousand pages is kept once.
+        var parts = new List<(byte[] hash, byte[] bytes)>();
+        if (contentType == "text/html" && SplitPage(content, parts) is { } split)
+        {
+            content = split;
+            contentType = SplitPageType;
+        }
         var hash = SHA256.HashData(content);
         var shot = screenshot != null ? SHA256.HashData(screenshot) : null;
         var (codec, data) = Codec.Compress(content, (int)Level, null);
@@ -141,6 +170,13 @@ public sealed partial class MailArchive
         {
             EnsureTx();
             long size = 0;
+            foreach (var (h, bytes) in parts)
+            {
+                if (BlobExists(h)) continue;
+                var (pc, pd) = Codec.Compress(bytes, (int)Level, null);
+                WriteBlob(h, 2, pc, null, pd, bytes.Length);
+                size += pd.Length;
+            }
             if (!BlobExists(hash)) { WriteBlob(hash, 2, codec, null, data, content.Length); size += data.Length; }
             if (shot != null && !BlobExists(shot)) { WriteBlob(shot, 2, shotData!.Value.codec, null, shotData.Value.data, screenshot!.Length); size += shotData.Value.data.Length; }
             Cmd(_db, _tx, """
@@ -151,6 +187,70 @@ public sealed partial class MailArchive
             Checkpoint();
         }
     }
+
+    private WebEntry? SavedPageAt(string finalUrl, long except)
+    {
+        lock (_readGate)
+        {
+            using var r = Cmd(_rdb, null, $"SELECT {WebColumns} FROM web w WHERE w.final_url=$f AND w.status=1 AND w.kind=2 AND w.id<>$id AND w.blob_hash IS NOT NULL LIMIT 1",
+                ("$f", finalUrl), ("$id", except)).ExecuteReader();
+            return r.Read() ? ReadWeb(r) : null;
+        }
+    }
+
+    /// <summary>
+    /// Takes the larger base64 pictures and fonts out of a cleaned page, leaving a marker that names
+    /// each by its hash. Only done when every piece comes back exactly, and never for a page that
+    /// already contains the marker text, so reading it back gives the very same page.
+    /// </summary>
+    internal static byte[]? SplitPage(byte[] html, List<(byte[] hash, byte[] bytes)> parts)
+    {
+        string text;
+        try { text = new UTF8Encoding(false, true).GetString(html); }
+        catch (DecoderFallbackException) { return null; }
+        if (text.Contains(PartMark, StringComparison.Ordinal)) return null;
+        var any = false;
+        var result = DataPayload().Replace(text, m =>
+        {
+            byte[] bytes;
+            try { bytes = Convert.FromBase64String(m.Value); }
+            catch (FormatException) { return m.Value; }
+            if (Convert.ToBase64String(bytes) != m.Value) return m.Value; // not in the one standard form: leave it
+            var h = SHA256.HashData(bytes);
+            parts.Add((h, bytes));
+            any = true;
+            return PartMark + Convert.ToHexString(h);
+        });
+        if (!any) return null;
+        var outBytes = Encoding.UTF8.GetBytes(result);
+        if (!JoinPage(outBytes, h => parts.First(p => p.hash.AsSpan().SequenceEqual(h)).bytes).AsSpan().SequenceEqual(html))
+        {
+            parts.Clear();
+            return null;
+        }
+        return outBytes;
+    }
+
+    private static byte[] JoinPage(byte[] split, Func<byte[], byte[]?> part)
+    {
+        var text = Encoding.UTF8.GetString(split);
+        return Encoding.UTF8.GetBytes(PartRef().Replace(text, m =>
+            part(Convert.FromHexString(m.Groups[1].Value)) is { } b ? Convert.ToBase64String(b) : ""));
+    }
+
+    /// <summary>A saved page as it was cleaned, with its pictures and fonts put back in.</summary>
+    public byte[] ReadWebPage(WebEntry page)
+    {
+        var bytes = ReadBlob(page.BlobHash!);
+        if (page.ContentType != SplitPageType) return bytes;
+        return JoinPage(bytes, h => { try { return ReadBlob(h); } catch (Exception e) when (e is KeyNotFoundException or InvalidDataException) { return null; } });
+    }
+
+    [GeneratedRegex(@"(?<=;base64,)[A-Za-z0-9+/]{1024,}={0,2}")]
+    private static partial Regex DataPayload();
+
+    [GeneratedRegex(@"mailarch-part:([0-9A-F]{64})")]
+    private static partial Regex PartRef();
 
     /// <summary>Records a failed attempt. It is tried again a day, then a week later, then given up.</summary>
     public void WebFailed(long webId, string reason, bool permanent, DateTimeOffset now)

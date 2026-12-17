@@ -76,8 +76,32 @@ public static partial class WebLinks
         if (u.IsLoopback || u.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6) return null; // raw addresses: often local
         if (!u.Host.Contains('.') || u.Host.EndsWith(".local") || u.Host.EndsWith(".lan") || u.Host.EndsWith(".internal")) return null;
         var b = new UriBuilder(u) { Fragment = "" };
+        b.Query = WithoutTrackingTags(b.Query);
         return b.Uri.AbsoluteUri;
     }
+
+    /// <summary>
+    /// Drops the tags newsletters add to say which email a click came from (utm_source and the like),
+    /// so the same page linked from many emails is saved once. Everything else in the query is kept as it was.
+    /// </summary>
+    private static string WithoutTrackingTags(string query)
+    {
+        if (query.Length <= 1) return "";
+        var kept = query.TrimStart('?').Split('&').Where(p =>
+        {
+            var name = Uri.UnescapeDataString(p.Split('=', 2)[0]).ToLowerInvariant();
+            return p.Length > 0 && !name.StartsWith("utm_") && !TrackingTags.Contains(name);
+        }).ToArray();
+        return kept.Length == 0 ? "" : string.Join("&", kept);
+    }
+
+    private static readonly HashSet<string> TrackingTags =
+    [
+        "fbclid", "gclid", "gclsrc", "dclid", "gbraid", "wbraid", "msclkid", "yclid", "twclid", "ttclid", "li_fat_id", "igshid",
+        "mc_cid", "mc_eid", "_hsenc", "_hsmi", "__hssc", "__hstc", "__hsfp", "hsctatracking", "mkt_tok",
+        "oly_anon_id", "oly_enc_id", "vero_id", "vero_conv", "_ke", "ck_subscriber_id", "ml_subscriber", "ml_subscriber_hash",
+        "s_cid", "spm", "sc_cid", "ss_email_id", "ss_campaign_id", "ss_campaign_name", "ss_campaign_sent_date", "_bta_tid", "_bta_c",
+    ];
 
     private static bool IsTiny(string? v) => int.TryParse(v?.Trim().TrimEnd('x', 'p'), out var n) && n <= 3;
 

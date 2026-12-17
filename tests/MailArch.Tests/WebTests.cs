@@ -1,3 +1,4 @@
+using System.Text;
 using MailArch.Core;
 using MailArch.Core.Storage;
 using MailArch.Core.Web;
@@ -189,6 +190,70 @@ public sealed class WebTests : IDisposable
         }
         Assert.Single(_archive.NextWebBatch(10, new WebRules(), Now));
         Assert.Empty(_archive.Verify());
+    }
+
+    [Theory]
+    [InlineData("https://shop.example/sale?utm_source=news&utm_medium=email&id=7&fbclid=abc", "https://shop.example/sale?id=7")]
+    [InlineData("https://shop.example/sale?UTM_Campaign=x&mc_eid=1&_hsenc=2", "https://shop.example/sale")]
+    [InlineData("https://shop.example/p?b=2&a=1&gclid=z#top", "https://shop.example/p?b=2&a=1")]
+    [InlineData("https://shop.example/p?q=a%20b&source=email", "https://shop.example/p?q=a%20b&source=email")] // not a known tag: kept
+    public void Tracking_tags_are_dropped_so_the_same_page_is_saved_once(string url, string expected) =>
+        Assert.Equal(expected, WebLinks.Normalize(url));
+
+    private static string PageWith(params byte[][] pictures) =>
+        "<!DOCTYPE html><html><body>" + string.Concat(pictures.Select(p => $"<img src=\"data:image/png;base64,{Convert.ToBase64String(p)}\">")) +
+        "<div style=\"background:url(&quot;data:image/png;base64,iVBORw0KGgo=&quot;)\">small</div></body></html>";
+
+    [Fact]
+    public void Pictures_inside_pages_are_kept_once_and_pages_come_back_exactly()
+    {
+        var logo = TestMail.Noise(40_000, 11);
+        var photo1 = TestMail.Noise(30_000, 12);
+        var photo2 = TestMail.Noise(30_000, 13);
+        var links = string.Concat(Enumerable.Range(1, 3).Select(i => $"<a href=\"https://shop.example/blog/{i}\">x</a>"));
+        Store(Html(links, Now.AddDays(-5)));
+        _archive.ScanForWeb(100, new WebRules(), Now);
+        var pages = _archive.NextWebBatch(10, new WebRules(), Now).OrderBy(w => w.Url).ToList();
+        var html = new[] { PageWith(logo, photo1), PageWith(logo, photo2), PageWith(logo, photo1) }.Select(Encoding.UTF8.GetBytes).ToArray();
+        for (var i = 0; i < 3; i++) _archive.SaveWeb(pages[i].Id, html[i], "text/html", "Blog", null, Now, pages[i].Url);
+
+        for (var i = 0; i < 3; i++)
+        {
+            var saved = _archive.GetWebByUrl(pages[i].Url)!;
+            Assert.Equal(MailArchive.SplitPageType, saved.ContentType);
+            Assert.Equal(html[i], _archive.ReadWebPage(saved));
+        }
+        // Logo stored once, each photo once: about 40 + 30 + 30 KB, not 3 × 70 KB.
+        Assert.InRange(_archive.WebBytes(), 100_000, 115_000);
+    }
+
+    [Fact]
+    public void A_page_that_already_contains_the_marker_is_left_whole()
+    {
+        var html = Encoding.UTF8.GetBytes(PageWith(TestMail.Noise(5000, 1)) + "mailarch-part:" + new string('A', 64));
+        Assert.Null(MailArchive.SplitPage(html, []));
+        Assert.Null(MailArchive.SplitPage([0xC3, 0x28], [])); // not UTF-8
+        var b64 = Convert.ToBase64String(TestMail.Noise(3001, 2)); // ends "x==": only the top 2 bits of x are used
+        var nonStandard = Encoding.UTF8.GetBytes("<img src=\"data:image/png;base64," + b64[..^3] + "B==\">");
+        var parts = new List<(byte[], byte[])>();
+        if (MailArchive.SplitPage(nonStandard, parts) is { } split) Assert.Fail("a payload that does not round-trip must stay inline");
+    }
+
+    [Fact]
+    public void Two_links_to_the_same_page_share_one_copy()
+    {
+        Store(Html("""<a href="https://t.mail.example/c/1">a</a><a href="https://t.mail.example/c/2">b</a>""", Now.AddDays(-5)));
+        _archive.ScanForWeb(100, new WebRules(), Now);
+        var pages = _archive.NextWebBatch(10, new WebRules(), Now).OrderBy(w => w.Url).ToList();
+        var first = Encoding.UTF8.GetBytes(PageWith(TestMail.Noise(20_000, 5)) + "<p>10:01</p>");
+        var second = Encoding.UTF8.GetBytes(PageWith(TestMail.Noise(20_000, 6)) + "<p>10:02</p>");
+        _archive.SaveWeb(pages[0].Id, first, "text/html", "Sale", TestMail.Noise(9000, 7), Now, "https://shop.example/sale");
+        var used = _archive.WebBytes();
+        _archive.SaveWeb(pages[1].Id, second, "text/html", "Sale", TestMail.Noise(9000, 8), Now, "https://shop.example/sale");
+        Assert.Equal(used, _archive.WebBytes());
+        var b = _archive.GetWebByUrl(pages[1].Url)!;
+        Assert.Equal(WebStatus.Saved, b.Status);
+        Assert.Equal(first, _archive.ReadWebPage(b));
     }
 
     [Fact]

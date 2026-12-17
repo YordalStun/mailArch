@@ -159,7 +159,7 @@ public sealed class WebPageWindow : Window
             {
                 if (uri.AbsolutePath == "/page" && _entry.BlobHash != null)
                 {
-                    var html = AppHost.Archive.ReadWebContent(_entry.BlobHash);
+                    var html = AppHost.Archive.ReadWebPage(_entry);
                     e.Response = env.CreateWebResourceResponse(new MemoryStream(html), 200, "OK", "Content-Type: text/html; charset=utf-8\r\n" + headers);
                     return;
                 }
