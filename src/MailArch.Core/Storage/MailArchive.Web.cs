@@ -20,6 +20,7 @@ public sealed class WebEntry
     public byte[]? ShotHash { get; init; }
     public long Size { get; init; }
     public string? Note { get; init; }
+    public int Attempts { get; init; }
 }
 
 public sealed class WebRules
@@ -101,11 +102,11 @@ public sealed partial class MailArchive
         lock (_readGate)
         {
             using var r = Cmd(_rdb, null, """
-                SELECT id, url, kind FROM web
+                SELECT id, url, kind, attempts FROM web
                 WHERE status=0 AND not_before<=$now AND next_try<=$now AND ($pages=1 OR kind=1)
                 ORDER BY kind, id LIMIT $n
                 """, ("$now", now.ToUnixTimeMilliseconds()), ("$pages", pagesAllowed ? 1 : 0), ("$n", max)).ExecuteReader();
-            while (r.Read()) list.Add(new WebEntry { Id = r.GetInt64(0), Url = r.GetString(1), Kind = (WebKind)r.GetInt32(2) });
+            while (r.Read()) list.Add(new WebEntry { Id = r.GetInt64(0), Url = r.GetString(1), Kind = (WebKind)r.GetInt32(2), Attempts = r.GetInt32(3) });
         }
         return list;
     }
@@ -173,26 +174,48 @@ public sealed partial class MailArchive
         }
     }
 
+    private const string WebColumns = "w.id, w.url, w.kind, w.status, w.captured, w.title, w.content_type, w.blob_hash, w.shot_hash, w.size, w.note, w.attempts";
+
+    private static WebEntry ReadWeb(Microsoft.Data.Sqlite.SqliteDataReader r) => new()
+    {
+        Id = r.GetInt64(0), Url = r.GetString(1), Kind = (WebKind)r.GetInt32(2), Status = (WebStatus)r.GetInt32(3),
+        Captured = r.IsDBNull(4) ? null : DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(4)),
+        Title = r.IsDBNull(5) ? null : r.GetString(5), ContentType = r.IsDBNull(6) ? null : r.GetString(6),
+        BlobHash = r.IsDBNull(7) ? null : (byte[])r[7], ShotHash = r.IsDBNull(8) ? null : (byte[])r[8],
+        Size = r.GetInt64(9), Note = r.IsDBNull(10) ? null : r.GetString(10), Attempts = r.GetInt32(11),
+    };
+
     /// <summary>Saved web content for a message's images and links, by address.</summary>
     public Dictionary<string, WebEntry> GetWebForMessage(long messageId)
     {
         lock (_readGate)
         {
             var map = new Dictionary<string, WebEntry>(StringComparer.Ordinal);
-            using var r = Cmd(_rdb, null, """
-                SELECT w.id, w.url, w.kind, w.status, w.captured, w.title, w.content_type, w.blob_hash, w.shot_hash, w.size, w.note
-                FROM message_web mw JOIN web w ON w.id=mw.web_id WHERE mw.message_id=$m
-                """, ("$m", messageId)).ExecuteReader();
-            while (r.Read())
-                map[r.GetString(1)] = new WebEntry
-                {
-                    Id = r.GetInt64(0), Url = r.GetString(1), Kind = (WebKind)r.GetInt32(2), Status = (WebStatus)r.GetInt32(3),
-                    Captured = r.IsDBNull(4) ? null : DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(4)),
-                    Title = r.IsDBNull(5) ? null : r.GetString(5), ContentType = r.IsDBNull(6) ? null : r.GetString(6),
-                    BlobHash = r.IsDBNull(7) ? null : (byte[])r[7], ShotHash = r.IsDBNull(8) ? null : (byte[])r[8],
-                    Size = r.GetInt64(9), Note = r.IsDBNull(10) ? null : r.GetString(10),
-                };
+            using var r = Cmd(_rdb, null, $"SELECT {WebColumns} FROM message_web mw JOIN web w ON w.id=mw.web_id WHERE mw.message_id=$m",
+                ("$m", messageId)).ExecuteReader();
+            while (r.Read()) { var e = ReadWeb(r); map[e.Url] = e; }
             return map;
+        }
+    }
+
+    public WebEntry? GetWeb(long id)
+    {
+        lock (_readGate)
+        {
+            using var r = Cmd(_rdb, null, $"SELECT {WebColumns} FROM web w WHERE w.id=$id", ("$id", id)).ExecuteReader();
+            return r.Read() ? ReadWeb(r) : null;
+        }
+    }
+
+    /// <summary>The saved copy of a web address, if there is one (from any email).</summary>
+    public WebEntry? GetWebByUrl(string url)
+    {
+        var u = WebLinks.Normalize(url);
+        if (u == null) return null;
+        lock (_readGate)
+        {
+            using var r = Cmd(_rdb, null, $"SELECT {WebColumns} FROM web w WHERE w.url=$u", ("$u", u)).ExecuteReader();
+            return r.Read() ? ReadWeb(r) : null;
         }
     }
 

@@ -247,6 +247,69 @@ public sealed class WebTests : IDisposable
         Assert.Equal(png, _archive.ReadWebContent(saved.BlobHash!));
     }
 
+    private (List<CaptureItem> items, string outDir) QueueAndCapture(out long messageId)
+    {
+        messageId = Store(Html("""<img src="https://cdn.shop.example/pic.png"><img src="https://cdn.shop.example/gone.png"><a href="https://shop.example/blog/1">Read</a>""", Now.AddDays(-5)));
+        _archive.ScanForWeb(100, new WebRules(), Now);
+        var (job, items) = WebCaptureJobs.Build(_archive.NextWebBatch(10, new WebRules(), Now), CaptureConnection.Tor);
+        Assert.Equal(3, job.Items.Count);
+        var dir = Path.Combine(_dir, "out");
+        Directory.CreateDirectory(dir);
+        var pic = items.Single(i => i.Url.EndsWith("pic.png"));
+        var gone = items.Single(i => i.Url.EndsWith("gone.png"));
+        File.WriteAllText(Path.Combine(dir, $"{pic.N}.meta"), """{"ok":true}""");
+        File.WriteAllBytes(Path.Combine(dir, $"{pic.N}.body"), TestImages.Png(30, 30));
+        File.WriteAllText(Path.Combine(dir, $"{gone.N}.meta"), """{"ok":false,"status":404,"permanent":true}""");
+        return (items, dir);
+    }
+
+    [Fact]
+    public void A_run_with_a_passing_network_check_is_kept()
+    {
+        var (items, dir) = QueueAndCapture(out var id);
+        File.WriteAllText(Path.Combine(dir, "done.json"), """{"connection":"tor","torConnected":true,"homeNetworkBlocked":true,"directBlocked":true}""");
+        var r = WebCaptureJobs.Apply(_archive, WebImport.Import(dir, items), CaptureConnection.Tor, Now);
+        Assert.False(r.CheckFailed);
+        Assert.Equal((1, 1, 1), (r.Saved, r.Failed, r.NotReached));
+        Assert.Equal("Tor connected, home network blocked, no way out except Tor ✓", r.Check);
+
+        var web = _archive.GetWebForMessage(id);
+        Assert.Equal(WebStatus.Saved, web["https://cdn.shop.example/pic.png"].Status);
+        Assert.Equal(WebStatus.Failed, web["https://cdn.shop.example/gone.png"].Status);
+        Assert.Equal(WebStatus.Waiting, web["https://shop.example/blog/1"].Status); // not reached: still queued
+    }
+
+    [Theory]
+    [InlineData("""{"connection":"tor","torConnected":false,"homeNetworkBlocked":true,"directBlocked":true}""")]
+    [InlineData("""{"connection":"tor","torConnected":true,"homeNetworkBlocked":false,"directBlocked":true}""")]
+    [InlineData("""{"connection":"tor","torConnected":true,"homeNetworkBlocked":true,"directBlocked":false}""")]
+    [InlineData("""{"connection":"direct","torConnected":true,"homeNetworkBlocked":true,"directBlocked":true}""")]
+    [InlineData("""{"connection":"tor","torConnected":true,"homeNetworkBlocked":true,"directBlocked":true,"x":1}""")]
+    [InlineData(null)]
+    public void Nothing_is_kept_unless_the_sandbox_proved_its_network_was_locked_down(string? done)
+    {
+        var (items, dir) = QueueAndCapture(out var id);
+        if (done != null) File.WriteAllText(Path.Combine(dir, "done.json"), done);
+        var r = WebCaptureJobs.Apply(_archive, WebImport.Import(dir, items), CaptureConnection.Tor, Now);
+        Assert.True(r.CheckFailed);
+        Assert.Equal(0, r.Saved);
+        Assert.All(_archive.GetWebForMessage(id).Values, w => Assert.Equal(WebStatus.Waiting, w.Status));
+        Assert.Equal(0, _archive.GetWebStats().Failed);
+    }
+
+    [Fact]
+    public void The_preview_shows_saved_pictures_from_the_archive()
+    {
+        var m = Html("""<img src="https://cdn.shop.example/a.png?x=1&amp;y=2" srcset="https://cdn.shop.example/a2.png 2x"><img src="https://cdn.shop.example/not-saved.png"><td background="//cdn.shop.example/bg.png"><div style="background:url('https://cdn.shop.example/bg.png')">""");
+        var saved = new Dictionary<string, long> { ["https://cdn.shop.example/a.png?x=1&y=2"] = 7, ["https://cdn.shop.example/bg.png"] = 9 };
+        var doc = MailArch.Core.Viewer.PreviewBuilder.Build(m, false, u => WebLinks.Normalize(u) is { } n && saved.TryGetValue(n, out var id) ? id : null);
+        Assert.Contains("src=\"https://mailarch.preview/web/7\"", doc.Html);
+        Assert.Contains("background=\"https://mailarch.preview/web/9\"", doc.Html);
+        Assert.Contains("url('https://mailarch.preview/web/9')", doc.Html);
+        Assert.DoesNotContain("srcset", doc.Html);
+        Assert.Equal(1, doc.BlockedRemoteImages); // only the one that was not saved
+    }
+
     [Fact]
     public void Sniffing_reads_sizes_from_headers_and_refuses_bombs_and_lies()
     {

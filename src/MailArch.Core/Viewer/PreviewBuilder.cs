@@ -21,7 +21,8 @@ public static partial class PreviewBuilder
 {
     public const string Origin = "https://mailarch.preview";
 
-    public static PreviewDocument Build(MimeMessage m, bool allowRemoteImages)
+    /// <param name="archived">Finds a saved copy of a picture by its web address (the id to serve at /web/id), or null.</param>
+    public static PreviewDocument Build(MimeMessage m, bool allowRemoteImages, Func<string, long?>? archived = null)
     {
         string body;
         var remote = 0;
@@ -30,6 +31,16 @@ public static partial class PreviewBuilder
         {
             body = MetaRefresh().Replace(html, "");
             body = BaseTag().Replace(body, "");
+            if (archived != null)
+            {
+                // Pictures saved with the email are shown from the archive, as they looked then.
+                body = ImageRef().Replace(body, x =>
+                {
+                    var id = archived(WebUtility.HtmlDecode(x.Groups["u"].Value));
+                    return id is long i ? x.Groups["pre"].Value + Origin + "/web/" + i : x.Value;
+                });
+                body = Srcset().Replace(body, "");
+            }
             remote = RemoteImage().Matches(body).Count;
             body = CidRef().Replace(body, x => Origin + "/cid/" + Uri.EscapeDataString(x.Groups[1].Value.Trim()));
         }
@@ -105,8 +116,14 @@ public static partial class PreviewBuilder
     [GeneratedRegex(@"cid:([^""'\s>)]+)", RegexOptions.IgnoreCase)]
     private static partial Regex CidRef();
 
-    [GeneratedRegex(@"<img\b[^>]*\bsrc\s*=\s*[""']?\s*https?:", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"<img\b[^>]*\bsrc\s*=\s*[""']?\s*https?:(?!//mailarch\.preview/)", RegexOptions.IgnoreCase)]
     private static partial Regex RemoteImage();
+
+    [GeneratedRegex(@"(?<pre>\b(?:src|background)\s*=\s*[""']?\s*|url\(\s*[""']?)(?<u>(?:https?:)?//[^""'\s>)]+)", RegexOptions.IgnoreCase)]
+    private static partial Regex ImageRef();
+
+    [GeneratedRegex(@"\ssrcset\s*=\s*(""[^""]*""|'[^']*'|[^\s>]+)", RegexOptions.IgnoreCase)]
+    private static partial Regex Srcset();
 
     [GeneratedRegex(@"<head\b[^>]*>", RegexOptions.IgnoreCase)]
     private static partial Regex HeadOpen();

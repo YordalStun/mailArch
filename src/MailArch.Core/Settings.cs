@@ -25,6 +25,16 @@ public sealed class AppSettings
     /// <summary>Do not download individual messages bigger than this (0 = no limit).</summary>
     public long MaxMessageBytes { get; set; }
     public bool LoadRemoteImages { get; set; }
+    /// <summary>Save the pictures emails show and the pages they link to (needs the web capture add-on set up).</summary>
+    public bool WebCapture { get; set; } = true;
+    /// <summary>How the sandbox reaches the web: through Tor (default), or a normal connection.</summary>
+    public Web.CaptureConnection WebConnection { get; set; } = Web.CaptureConnection.Tor;
+    /// <summary>Stop saving pages once saved web content uses this many GB (pictures carry on).</summary>
+    public int WebPageBudgetGB { get; set; } = 20;
+    /// <summary>A page that fails twice through Tor gets one last try over a normal connection.</summary>
+    public bool WebRetryDirect { get; set; }
+    public string LastWebCapture { get; set; } = "";
+    public string LastWebCheck { get; set; } = "";
     /// <summary>OAuth client registrations, remembered so they are entered once.</summary>
     public string? GoogleClientId { get; set; }
     public string? GoogleClientSecret { get; set; }
