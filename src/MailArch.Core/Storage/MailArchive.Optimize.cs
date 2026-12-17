@@ -312,7 +312,7 @@ public sealed partial class MailArchive
     // ───────────────────────── 3. photos ─────────────────────────
 
     /// <summary>
-    /// JPEG attachments are already compressed, so zstd cannot shrink them. JPEG XL can re-encode a
+    /// JPEG attachments (and saved web pictures and page screenshots) are already compressed, so zstd cannot shrink them. JPEG XL can re-encode a
     /// JPEG's data about 20% smaller and rebuild the exact file. Each photo is rebuilt and compared
     /// before the smaller copy is kept; anything that does not come back exactly stays as it is.
     /// </summary>
@@ -324,7 +324,7 @@ public sealed partial class MailArchive
         {
             using var r = Cmd(_rdb, null, """
                 SELECT hash, codec, dict_id, pack, offset, clen, rlen FROM blobs
-                WHERE kind=1 AND codec IN (0,1) AND tried IS NULL AND rlen >= 2048
+                WHERE kind IN (1,2) AND codec IN (0,1) AND tried IS NULL AND rlen >= 2048
                 """).ExecuteReader();
             while (r.Read())
                 todo.Add(new Single((byte[])r[0], (BlobCodec)r.GetInt32(1), r.IsDBNull(2) ? null : r.GetInt64(2),

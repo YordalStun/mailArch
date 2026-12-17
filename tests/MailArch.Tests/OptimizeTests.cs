@@ -210,6 +210,29 @@ public sealed class OptimizeTests : IDisposable
         AssertAllExact(mail);
     }
 
+    [Fact]
+    public void Saved_web_pictures_and_screenshots_are_packed_too()
+    {
+        var photo = Photo("photo-large.jpg");
+        var shot = Photo("photo-progressive.jpg");
+        var raw = TestMail.Bytes(TestMail.WithAttachment("Web", TestMail.Noise(100, 3), "x.bin",
+            "<p><img src=\"https://pics.example/a.jpg\" width=\"300\" height=\"200\"></p>"));
+        _archive.StoreMessage(_account, _inbox.Id, 1, 1, null, raw, MailFlags.Seen, null);
+        _archive.Checkpoint();
+        var now = DateTimeOffset.UtcNow.AddYears(1);
+        _archive.ScanForWeb(10, new WebRules(), now);
+        var entry = _archive.NextWebBatch(10, new WebRules(), now).Single();
+        _archive.SaveWeb(entry.Id, photo, "image/jpeg", null, shot, now, null);
+        _archive.Checkpoint();
+        var before = PackBytes();
+
+        Assert.Equal(2, _archive.Optimize()!.Photos);
+        Assert.True(PackBytes() < before - (photo.Length + shot.Length) / 10, $"{before} -> {PackBytes()}");
+        var saved = _archive.GetWebByUrl("https://pics.example/a.jpg")!;
+        Assert.Equal(photo, _archive.ReadWebContent(saved.BlobHash!));
+        Assert.Equal(shot, _archive.ReadWebContent(saved.ShotHash!));
+    }
+
     private sealed class Collect(List<OptimizeProgress> list, Action<OptimizeProgress>? also = null) : IProgress<OptimizeProgress>
     {
         public void Report(OptimizeProgress p)
