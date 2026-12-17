@@ -9,6 +9,7 @@ public enum BlobCodec : byte
     Zstd = 1,
     ZstdDict = 2,   // zstd with a trained per-account dictionary
     Block = 3,      // inside a block of many messages compressed together (blocks table)
+    JpegXl = 4,     // a JPEG losslessly recompressed with JPEG XL; rebuilds the exact file
 }
 
 /// <summary>
@@ -54,6 +55,10 @@ public static class Codec
                     if (written != rawLength) throw new InvalidDataException("Blob decompressed to an unexpected size.");
                     return output;
                 }
+            case BlobCodec.JpegXl:
+                var jpeg = JpegXl.Decode(data.ToArray(), rawLength);
+                if (jpeg.Length != rawLength) throw new InvalidDataException("A stored photo rebuilt to an unexpected size.");
+                return jpeg;
             default:
                 throw new InvalidDataException($"Unknown codec {codec}.");
         }

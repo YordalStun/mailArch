@@ -26,4 +26,8 @@
     <ProjectReference Include="..\..\src\MailArch.Sync\MailArch.Sync.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Generated pictures (blurred shapes), for the lossless JPEG tests. -->
+    <None Include="Assets\*.jpg" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

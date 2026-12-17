@@ -96,6 +96,8 @@ public sealed partial class MailArchive : IDisposable
             while (r.Read()) cols.Add(r.GetString(1));
         if (!cols.Contains("block_id"))
             Exec(_db, null, "ALTER TABLE blobs ADD COLUMN block_id INTEGER; ALTER TABLE blobs ADD COLUMN block_off INTEGER;");
+        if (!cols.Contains("tried"))
+            Exec(_db, null, "ALTER TABLE blobs ADD COLUMN tried INTEGER"); // 1 = Optimize has looked at this attachment
         Exec(_db, null, "CREATE INDEX IF NOT EXISTS blobs_pack ON blobs(pack, offset)");
         Exec(_db, null, "UPDATE meta SET value=$v WHERE key='schema' AND CAST(value AS INTEGER) < $v", ("$v", Schema.Version.ToString()));
     }

@@ -218,6 +218,12 @@ Imports an MBOX file, a Maildir, a folder of `.eml` files, or a folder holding a
 (subfolders become folders), and keeps importing what is added on later backups. Exports from
 Gmail Takeout, Apple Mail and most other mail programs are MBOX files.
 
+## Third-party code
+
+MailKit/MimeKit (MIT), ZstdSharp (MIT), Microsoft.Data.Sqlite (MIT), and libjxl, the JPEG XL
+reference library (BSD-3-Clause, Copyright the JPEG XL Project Authors), with brotli (MIT),
+whose native binaries come from the JxlNet package.
+
 ## Building
 
 Needs the .NET 10 SDK.
@@ -263,7 +269,11 @@ backup or from **History → Optimize now**, does three things:
    one zstd block. On a test set of 4,147 real emails the stored mail went from 6.7 MB to
    4.0 MB. Before the old copies are let go, every message in the block is checked against its
    SHA-256. Opening a message decompresses its block (about 6 ms; recent blocks are cached).
-3. **Frees space**: packs that are at least a tenth unused are rewritten, and the old file is
+3. **Shrinks photos without changing them**: JPEG attachments are recompressed with JPEG XL's
+   lossless JPEG mode (libjxl), about 15–25% smaller. This is not a re-encode: the original
+   file is rebuilt byte for byte when you open or export it, and each photo is rebuilt and
+   compared before the smaller copy is kept. Anything that does not come back exactly stays as is.
+4. **Frees space**: packs that are at least a tenth unused are rewritten, and the old file is
    deleted only once the move is committed.
 
 It can be stopped at any time (or the PC switched off) without losing anything; the next run

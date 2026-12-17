@@ -34,9 +34,10 @@ public sealed class OptimizerService(MailArchive archive)
             {
                 var r = archive.Optimize(progress, ct);
                 if (r == null) return;
-                LastSummary = r.Blocks == 0 && r.PacksRewritten == 0
+                LastSummary = r.Blocks == 0 && r.Photos == 0 && r.PacksRewritten == 0
                     ? $"Checked {Format.RunTime(started)}: nothing to improve yet."
-                    : $"Optimized {Format.RunTime(started)}: {r.Messages:N0} messages packed together, {Format.Bytes(r.Saved)} freed.";
+                    : $"Optimized {Format.RunTime(started)}: {r.Messages:N0} messages packed together" +
+                      (r.Photos > 0 ? $", {r.Photos:N0} photos shrunk" : "") + $", {Format.Bytes(r.Saved)} freed.";
             }
             catch (OperationCanceledException)
             {
@@ -77,6 +78,7 @@ public sealed class OptimizerService(MailArchive archive)
     {
         OptimizeStep.Learning => "Learning what your mail has in common",
         OptimizeStep.Batching => $"Packing emails together: {p.Done:N0} of {p.Total:N0}" + (p.Saved > 0 ? $", {Format.Bytes(p.Saved)} saved so far" : ""),
+        OptimizeStep.Photos => $"Shrinking photos without changing them: {p.Done:N0} of {p.Total:N0}" + (p.Saved > 0 ? $", {Format.Bytes(p.Saved)} saved so far" : ""),
         OptimizeStep.FreeingSpace => $"Giving the space back to Windows: {Format.Bytes(p.Done)} of {Format.Bytes(p.Total)} moved",
         _ => "Finishing",
     };

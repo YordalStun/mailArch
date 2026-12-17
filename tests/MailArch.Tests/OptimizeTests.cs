@@ -161,6 +161,55 @@ public sealed class OptimizeTests : IDisposable
         Assert.NotNull(first.Result);
     }
 
+    private static byte[] Photo(string name) => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Assets", name));
+
+    [Fact]
+    public void Jpeg_xl_rebuilds_photos_byte_for_byte()
+    {
+        Assert.True(JpegXl.IsAvailable, "libjxl did not load");
+        foreach (var name in new[] { "photo-large.jpg", "photo-progressive.jpg" })
+        {
+            var jpeg = Photo(name);
+            var jxl = JpegXl.Encode(jpeg)!;
+            Assert.True(jxl.Length < jpeg.Length * 0.9, $"{name}: {jpeg.Length} -> {jxl.Length}");
+            Assert.Equal(jpeg, JpegXl.Decode(jxl, jpeg.Length));
+        }
+        Assert.Null(JpegXl.Encode(TestMail.Noise(5000, 1))); // not a JPEG
+    }
+
+    [Fact]
+    public void Photos_are_stored_smaller_and_given_back_exactly()
+    {
+        var large = Photo("photo-large.jpg");
+        var progressive = Photo("photo-progressive.jpg");
+        var fake = new byte[] { 0xFF, 0xD8, 0xFF }.Concat(TestMail.Noise(30_000, 7)).ToArray(); // starts like a JPEG, is not one
+        var mail = new List<(long id, byte[] raw)>();
+        var n = 0;
+        foreach (var (file, name) in new[] { (large, "IMG_0001.jpg"), (progressive, "beach.jpg"), (large, "same photo again.jpg"), (fake, "broken.jpg") })
+        {
+            var raw = TestMail.Bytes(TestMail.WithAttachment("Photos " + n, file, name));
+            mail.Add((_archive.StoreMessage(_account, _inbox.Id, 1, ++n, null, raw, MailFlags.Seen, null).MessageId, raw));
+        }
+        _archive.Checkpoint();
+        var before = PackBytes();
+
+        var r = _archive.Optimize()!;
+        Assert.Equal(2, r.Photos); // the repeated photo is stored once; the broken one is left alone
+        Assert.True(PackBytes() < before - (large.Length + progressive.Length) / 10, $"{before} -> {PackBytes()}");
+        AssertAllExact(mail);
+        var parsed = MimeKit.MimeMessage.Load(new MemoryStream(_archive.GetRawMessage(mail[0].id)));
+        using (var ms = new MemoryStream())
+        {
+            parsed.Attachments.OfType<MimeKit.MimePart>().Single().Content.DecodeTo(ms);
+            Assert.Equal(large, ms.ToArray()); // the photo itself, unchanged
+        }
+
+        Assert.Equal(0, _archive.Optimize()!.Photos); // each photo is looked at once
+        _archive.Dispose();
+        _archive = MailArchive.Open(_dir);
+        AssertAllExact(mail);
+    }
+
     private sealed class Collect(List<OptimizeProgress> list, Action<OptimizeProgress>? also = null) : IProgress<OptimizeProgress>
     {
         public void Report(OptimizeProgress p)

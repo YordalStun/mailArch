@@ -76,7 +76,7 @@ public partial class HistoryView : UserControl, IActivatable
             $"Your mailboxes hold {Format.Bytes(stats.OriginalBytes)} counting every copy in every folder, " +
             $"{Format.Bytes(stats.UniqueBytes)} counting each message once. Copies are stored once, and the mail itself is compressed " +
             $"{stats.CompressionRatio:0.0}× (this includes the search index). Optimizing packs similar emails together, which typically " +
-            "stores them about 40% smaller, and checks every message comes back exactly before letting the old copy go.";
+            "stores them about 40% smaller, shrinks JPEG photos losslessly, and checks everything comes back exactly before letting the old copy go.";
 
         var maxDay = Math.Max(1, daily.Max(d => d.count));
         Daily.ItemsSource = daily.Select(d => new BarItem

@@ -14,12 +14,14 @@ public sealed class OptimizeProgress
     public string Detail { get; init; } = "";
 }
 
-public enum OptimizeStep { Learning, Batching, FreeingSpace, Done }
+public enum OptimizeStep { Learning, Batching, Photos, FreeingSpace, Done }
 
 public sealed class OptimizeResult
 {
     public int Dictionaries { get; set; }
     public int Blocks { get; set; }
+    /// <summary>JPEG attachments recompressed losslessly with JPEG XL.</summary>
+    public int Photos { get; set; }
     public long Messages { get; set; }
     public int PacksRewritten { get; set; }
     /// <summary>Bytes on disk before and after (pack files only).</summary>
@@ -103,6 +105,7 @@ public sealed partial class MailArchive
 
             result.Dictionaries = RelearnDictionaries(Report, ct);
             BatchMessages(result, Report, n => saved += n, ct);
+            PackPhotos(result, Report, n => saved += n, ct);
             FreeSpace(result, Report, ct);
             result.After = _packs.TotalBytes();
             saved = result.Saved;
@@ -306,7 +309,74 @@ public sealed partial class MailArchive
         return before - packed.Length;
     }
 
-    // ───────────────────────── 3. freeing space ─────────────────────────
+    // ───────────────────────── 3. photos ─────────────────────────
+
+    /// <summary>
+    /// JPEG attachments are already compressed, so zstd cannot shrink them. JPEG XL can re-encode a
+    /// JPEG's data about 20% smaller and rebuild the exact file. Each photo is rebuilt and compared
+    /// before the smaller copy is kept; anything that does not come back exactly stays as it is.
+    /// </summary>
+    private void PackPhotos(OptimizeResult result, Action<OptimizeStep, long, long, string> report, Action<long> addSaved, CancellationToken ct)
+    {
+        if (!JpegXl.IsAvailable) return;
+        var todo = new List<Single>();
+        lock (_readGate)
+        {
+            using var r = Cmd(_rdb, null, """
+                SELECT hash, codec, dict_id, pack, offset, clen, rlen FROM blobs
+                WHERE kind=1 AND codec IN (0,1) AND tried IS NULL AND rlen >= 2048
+                """).ExecuteReader();
+            while (r.Read())
+                todo.Add(new Single((byte[])r[0], (BlobCodec)r.GetInt32(1), r.IsDBNull(2) ? null : r.GetInt64(2),
+                    new PackRef(r.GetInt32(3), r.GetInt64(4), r.GetInt32(5)), r.GetInt32(6)));
+        }
+        if (todo.Count == 0) return;
+        report(OptimizeStep.Photos, 0, todo.Count, "");
+        var parallel = Math.Max(1, Math.Min(Environment.ProcessorCount - 1, 8));
+        long done = 0;
+        foreach (var chunk in todo.Chunk(parallel * 4))
+        {
+            ct.ThrowIfCancellationRequested();
+            var packed = new byte[]?[chunk.Length];
+            Parallel.For(0, chunk.Length, new ParallelOptions { MaxDegreeOfParallelism = parallel, CancellationToken = ct }, i =>
+            {
+                var s = chunk[i];
+                try
+                {
+                    var original = Codec.Decompress(s.Codec, _packs.Read(s.Ref), s.RawLength, null);
+                    if (!JpegXl.LooksLikeJpeg(original)) return;
+                    var jxl = JpegXl.Encode(original);
+                    if (jxl == null || jxl.Length >= s.Ref.Length * Codec.StoreThreshold) return;
+                    var back = JpegXl.Decode(jxl, original.Length);
+                    if (SHA256.HashData(back).AsSpan().SequenceEqual(s.Hash)) packed[i] = jxl; // only if it is the exact file
+                }
+                catch (Exception e) when (e is InvalidDataException or IOException or ZstdException) { }
+            });
+            lock (_gate)
+            {
+                EnsureTx();
+                for (var i = 0; i < chunk.Length; i++)
+                {
+                    var s = chunk[i];
+                    if (packed[i] is { } jxl)
+                    {
+                        var to = _packs.Append(jxl);
+                        Cmd(_db, _tx, "UPDATE blobs SET codec=4, dict_id=NULL, pack=$p, offset=$o, clen=$c, tried=1 WHERE hash=$h",
+                            ("$p", to.Pack), ("$o", to.Offset), ("$c", to.Length), ("$h", s.Hash)).Run();
+                        result.Photos++;
+                        addSaved(s.Ref.Length - jxl.Length);
+                    }
+                    else
+                        Cmd(_db, _tx, "UPDATE blobs SET tried=1 WHERE hash=$h", ("$h", s.Hash)).Run();
+                }
+                Checkpoint();
+            }
+            done += chunk.Length;
+            report(OptimizeStep.Photos, done, todo.Count, "");
+        }
+    }
+
+    // ───────────────────────── 4. freeing space ─────────────────────────
 
     /// <summary>
     /// Pack files are only ever appended to, so batched messages leave their old copies behind.

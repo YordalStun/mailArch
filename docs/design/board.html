@@ -239,7 +239,7 @@ li.doing .dot{border-color:var(--acc);background:conic-gradient(var(--acc) 0 50%
 
 <script>
 {
-const NOW={title:"Optimize: similar mail packed together, about 40% smaller, 57 tests passing",detail:"Runs after each backup and from History, with progress. Lossless JPEG packing waits on approval of a library"};
+const NOW={title:"Optimize: mail packed together (about 40% smaller) and photos shrunk losslessly (about 20%), 59 tests passing",detail:"Runs after each backup and from History, with progress"};
 const PHASES=[
  ["Plan and design",[
   ["done","Settle app style, sign-in, deletion and secret handling"],
@@ -269,7 +269,7 @@ const PHASES=[
   ["done","Import MBOX files, Maildir and .eml folders, then keep importing new mail"],
   ["doing","Forward receiver on Cloudflare: forward any mailbox to your own domain","Stores in Workers KV (free, no card, no R2). Built and tested; still to try on a real Cloudflare account"],
   ["done","Optimize: pack similar mail into 1 MB blocks, relearn dictionaries, free space","Recompresses mail already archived; every message checked byte for byte; progress on the History page"],
-  ["todo","Lossless JPEG packing (JPEG XL), about 20% off photos","Needs the libjxl library added; waiting on your OK"],
+  ["done","Lossless JPEG packing (JPEG XL): photos about 20% smaller, rebuilt byte for byte","Each photo rebuilt and compared before the smaller copy is kept"],
   ["done","Several mailboxes into one address, each with its own folder and its own unwrap setting","Mailbox found from Outlook, Gmail and redirect headers; new ones added by themselves"],
   ["done","Tell plain forwards from forwarded attachments, unwrap originals byte for byte"],
   ["done","Drafts, Spam, Trash and every custom folder"],
