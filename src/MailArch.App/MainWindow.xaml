@@ -12,7 +12,7 @@
             <Setter Property="ContentTemplate">
                 <Setter.Value>
                     <DataTemplate>
-                        <StackPanel Margin="0,8,0,6" HorizontalAlignment="Center">
+                        <StackPanel Margin="6,8,6,6" HorizontalAlignment="Center">
                             <Grid HorizontalAlignment="Center">
                                 <TextBlock Text="{Binding Glyph}" Style="{StaticResource Icon}" FontSize="18" HorizontalAlignment="Center" />
                                 <Ellipse Width="8" Height="8" Fill="{DynamicResource AccentFillColorDefaultBrush}"
@@ -28,18 +28,22 @@
     </Window.Resources>
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="72" />
+            <!-- Sizes to its labels (they grow with Windows' text size), so nothing is cut off or covered. -->
+            <ColumnDefinition Width="Auto" MinWidth="76" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
+        <!-- Windows 11 style scrollbars float over the content, so the rail never scrolls: it would cover the labels. -->
         <DockPanel Grid.Column="0" Margin="4,8">
             <ListBox x:Name="Settings" DockPanel.Dock="Bottom" BorderThickness="0" Background="Transparent"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
                      SelectionChanged="Nav_SelectionChanged" ItemContainerStyle="{StaticResource NavItem}" />
             <ListBox x:Name="Nav" BorderThickness="0" Background="Transparent"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
                      SelectionChanged="Nav_SelectionChanged" ItemContainerStyle="{StaticResource NavItem}" />
         </DockPanel>
 
-        <Border Grid.Column="1" CornerRadius="8,0,0,0" BorderThickness="1,1,0,0"
+        <Border Grid.Column="1" CornerRadius="8,0,0,0" ClipToBounds="True" BorderThickness="1,1,0,0"
                 BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                 Background="{DynamicResource LayerFillColorDefaultBrush}">
             <ContentControl x:Name="Host" />

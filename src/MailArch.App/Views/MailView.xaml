@@ -8,7 +8,7 @@
             <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Margin="0,4" />
         </HierarchicalDataTemplate>
         <DataTemplate DataType="{x:Type v:FolderNode}">
-            <Grid MinWidth="150">
+            <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="22" />
                     <ColumnDefinition Width="*" />
@@ -22,6 +22,8 @@
         <BooleanToVisibilityConverter x:Key="BoolVis" />
         <Style TargetType="TreeViewItem" BasedOn="{StaticResource {x:Type TreeViewItem}}">
             <Setter Property="IsExpanded" Value="True" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="ToolTip" Value="{Binding Name}" />
         </Style>
     </UserControl.Resources>
 
@@ -69,7 +71,9 @@
             </Grid.ColumnDefinitions>
 
             <!-- Folders -->
+            <!-- No sideways scrolling: its bar would float over the last folder. Long names end in "…" instead. -->
             <TreeView x:Name="Folders" BorderThickness="0" Background="Transparent" Padding="4"
+                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                       SelectedItemChanged="Folders_SelectedItemChanged" />
             <GridSplitter Grid.Column="1" Width="1" HorizontalAlignment="Stretch" Background="{DynamicResource CardStrokeColorDefaultBrush}" />
 
