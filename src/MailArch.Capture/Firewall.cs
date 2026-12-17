@@ -40,39 +40,68 @@ internal static class Firewall
         return string.Join(",", ranges);
     }
 
-    /// <summary>Applies the rules. Returns problems (empty when all rules are in place).</summary>
-    public static List<string> LockDown(CaptureConnection mode, string? torExe, IEnumerable<IPAddress> dnsServers, Action<string> log)
+    /// <summary>The rules to add, as netsh arguments.</summary>
+    public static List<string> Rules(CaptureConnection mode, string torExe, IEnumerable<IPAddress> dnsServers, string name = Group)
     {
-        var problems = new List<string>();
-        void Run(string args)
-        {
-            var (code, output) = Netsh(args);
-            if (code != 0) problems.Add($"netsh {args.Split(' ')[0..3].Aggregate((a, b) => a + " " + b)}: {output.Trim()}");
-        }
-
-        log("Locking the network down");
-        Run("advfirewall set allprofiles state on");
-        Run("advfirewall set allprofiles firewallpolicy blockinbound,blockoutbound");
-        Run("advfirewall set allprofiles settings inboundusernotification disable");
         var publicRanges = PublicRanges();
+        var rules = new List<string>();
         if (mode == CaptureConnection.Tor)
         {
-            if (torExe == null) problems.Add("Tor is missing");
-            else Run($"advfirewall firewall add rule name=\"{Group}: Tor\" group=\"{Group}\" dir=out action=allow program=\"{torExe}\" remoteip={publicRanges} enable=yes profile=any");
+            rules.Add($"advfirewall firewall add rule name=\"{name}: Tor\" dir=out action=allow program=\"{torExe}\" remoteip={publicRanges} enable=yes profile=any");
             // Nothing else gets an allow rule. A block rule as well, which wins over any allow rule.
-            Run($"advfirewall firewall add rule name=\"{Group}: no home network\" group=\"{Group}\" dir=out action=block remoteip={NotPublicList()} enable=yes profile=any");
+            rules.Add($"advfirewall firewall add rule name=\"{name}: no home network\" dir=out action=block remoteip={NotPublicList()} enable=yes profile=any");
         }
         else
         {
             // Any program, but only to public internet addresses: never the home network or this PC's host.
-            Run($"advfirewall firewall add rule name=\"{Group}: internet\" group=\"{Group}\" dir=out action=allow remoteip={publicRanges} enable=yes profile=any");
+            rules.Add($"advfirewall firewall add rule name=\"{name}: internet\" dir=out action=allow remoteip={publicRanges} enable=yes profile=any");
             // Names still have to be looked up: allow only that, only to the sandbox's own DNS server.
             var dns = string.Join(",", dnsServers.Select(d => d.ToString()));
             if (dns.Length > 0)
                 foreach (var proto in new[] { "UDP", "TCP" })
-                    Run($"advfirewall firewall add rule name=\"{Group}: DNS {proto}\" group=\"{Group}\" dir=out action=allow protocol={proto} remoteport=53 remoteip={dns} enable=yes profile=any");
+                    rules.Add($"advfirewall firewall add rule name=\"{name}: DNS {proto}\" dir=out action=allow protocol={proto} remoteport=53 remoteip={dns} enable=yes profile=any");
         }
+        return rules;
+    }
+
+    /// <summary>Applies the rules. Returns problems (empty when all rules are in place).</summary>
+    public static List<string> LockDown(CaptureConnection mode, string? torExe, IEnumerable<IPAddress> dnsServers, Action<string> log)
+    {
+        var problems = new List<string>();
+        log("Locking the network down");
+        foreach (var args in new[]
+                 {
+                     "advfirewall set allprofiles state on",
+                     "advfirewall set allprofiles firewallpolicy blockinbound,blockoutbound",
+                     "advfirewall set allprofiles settings inboundusernotification disable",
+                 })
+            Run(args, problems);
+        if (mode == CaptureConnection.Tor && torExe == null) { problems.Add("Tor is missing"); return problems; }
+        foreach (var rule in Rules(mode, torExe ?? "", dnsServers)) Run(rule, problems);
         return problems;
+    }
+
+    /// <summary>
+    /// For the build machines (never inside the sandbox): asks Windows to accept every rule, switched
+    /// off and under a throwaway name, then removes them. Changes nothing else.
+    /// </summary>
+    public static List<string> CheckRuleSyntax()
+    {
+        var problems = new List<string>();
+        var name = "MailArch rule check " + Guid.NewGuid().ToString("N")[..8];
+        var rules = Rules(CaptureConnection.Tor, @"C:\Windows\System32\notepad.exe", [], name)
+            .Concat(Rules(CaptureConnection.Direct, "", [IPAddress.Parse("172.20.0.1")], name))
+            .Select(r => r.Replace("enable=yes", "enable=no"));
+        foreach (var rule in rules) Run(rule, problems);
+        foreach (var suffix in new[] { "Tor", "no home network", "internet", "DNS UDP", "DNS TCP" })
+            Netsh($"advfirewall firewall delete rule name=\"{name}: {suffix}\"");
+        return problems;
+    }
+
+    private static void Run(string args, List<string> problems)
+    {
+        var (code, output) = Netsh(args);
+        if (code != 0) problems.Add($"netsh {string.Join(" ", args.Split(' ')[0..4])}: {output.Trim()}");
     }
 
     private static string NotPublicList() =>

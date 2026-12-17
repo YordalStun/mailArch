@@ -17,6 +17,14 @@ using MailArch.Core.Web;
 // --test-local is for this project's own tests on Linux: no firewall, no Tor, local addresses allowed.
 
 var opts = Args.Parse(args);
+if (opts.Has("--check-firewall-rules"))
+{
+    // Build machines only: checks Windows accepts every firewall rule (added switched off, then removed).
+    var problems = Firewall.CheckRuleSyntax();
+    foreach (var p in problems) Console.WriteLine(p);
+    Console.WriteLine(problems.Count == 0 ? "All firewall rules accepted." : $"{problems.Count} firewall rule(s) refused.");
+    return problems.Count == 0 ? 0 : 1;
+}
 var outDir = opts.Get("--out") ?? throw new ArgumentException("--out is required");
 var done = new CaptureDone();
 var checks = new List<string>();
