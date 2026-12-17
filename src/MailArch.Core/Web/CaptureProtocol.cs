@@ -48,6 +48,12 @@ public sealed class CaptureJob
     public CaptureConnection Connection { get; set; } = CaptureConnection.Tor;
     /// <summary>Seconds one page may take.</summary>
     public int PageTimeout { get; set; } = 45;
+    /// <summary>Pictures downloaded at the same time.</summary>
+    public int ImageParallel { get; set; } = 12;
+    /// <summary>Pages open at the same time (each in its own browser tab).</summary>
+    public int PageParallel { get; set; } = 4;
+    /// <summary>After this many minutes no new item is started, so the run ends cleanly and what was saved is kept (0 = no limit).</summary>
+    public int TimeLimitMinutes { get; set; }
     public long MaxPageBytes { get; set; } = 10L * 1024 * 1024;
     public long MaxImageBytes { get; set; } = 5L * 1024 * 1024;
     public long MaxShotBytes { get; set; } = 3L * 1024 * 1024;

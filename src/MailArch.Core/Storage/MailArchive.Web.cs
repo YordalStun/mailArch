@@ -111,6 +111,25 @@ public sealed partial class MailArchive
         return list;
     }
 
+    /// <summary>The next batch with up to so many pictures and so many pages, so pages are not held up behind a long queue of pictures.</summary>
+    public List<WebEntry> NextWebBatch(int maxImages, int maxPages, WebRules rules, DateTimeOffset now)
+    {
+        var pagesAllowed = WebBytes() < rules.PageBudgetBytes;
+        var list = new List<WebEntry>();
+        lock (_readGate)
+            foreach (var (kind, max) in new[] { (WebKind.Image, maxImages), (WebKind.Page, pagesAllowed ? maxPages : 0) })
+            {
+                if (max <= 0) continue;
+                using var r = Cmd(_rdb, null, """
+                    SELECT id, url, kind, attempts FROM web
+                    WHERE status=0 AND kind=$k AND not_before<=$now AND next_try<=$now
+                    ORDER BY id LIMIT $n
+                    """, ("$k", (int)kind), ("$now", now.ToUnixTimeMilliseconds()), ("$n", max)).ExecuteReader();
+                while (r.Read()) list.Add(new WebEntry { Id = r.GetInt64(0), Url = r.GetString(1), Kind = (WebKind)r.GetInt32(2), Attempts = r.GetInt32(3) });
+            }
+        return list;
+    }
+
     /// <summary>Stores what was saved for a web address. Content must already have passed <see cref="WebImport"/>.</summary>
     public void SaveWeb(long webId, byte[] content, string contentType, string? title, byte[]? screenshot, DateTimeOffset captured, string? finalUrl)
     {

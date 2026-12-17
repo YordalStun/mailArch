@@ -279,6 +279,34 @@ public sealed class WebTests : IDisposable
         Assert.Equal(WebStatus.Waiting, web["https://shop.example/blog/1"].Status); // not reached: still queued
     }
 
+    [Fact]
+    public void Importing_one_item_at_a_time_keeps_the_same_things()
+    {
+        var (items, dir) = QueueAndCapture(out var id);
+        File.WriteAllText(Path.Combine(dir, "done.json"), """{"connection":"tor","torConnected":true,"homeNetworkBlocked":true,"directBlocked":true}""");
+        var (r, report) = WebCaptureJobs.ImportAndApply(_archive, dir, items, CaptureConnection.Tor, Now);
+        Assert.Empty(report.Items); // handed over one by one, not kept
+        Assert.Equal((1, 1, 1, false), (r.Saved, r.Failed, r.NotReached, r.CheckFailed));
+        Assert.Equal(WebStatus.Saved, _archive.GetWebForMessage(id)["https://cdn.shop.example/pic.png"].Status);
+
+        File.WriteAllText(Path.Combine(dir, "done.json"), """{"connection":"tor","torConnected":true,"homeNetworkBlocked":true,"directBlocked":false}""");
+        var (failed, _) = WebCaptureJobs.ImportAndApply(_archive, dir, items, CaptureConnection.Tor, Now);
+        Assert.True(failed.CheckFailed);
+        Assert.Equal(0, failed.Saved);
+    }
+
+    [Fact]
+    public void Batches_mix_pictures_and_pages()
+    {
+        var html = string.Concat(Enumerable.Range(0, 30).Select(i => $"<img src=\"https://cdn.shop.example/{i}.png\"><a href=\"https://shop.example/blog/{i}\">x</a>"));
+        Store(Html(html, Now.AddDays(-5)));
+        _archive.ScanForWeb(100, new WebRules(), Now);
+        var batch = _archive.NextWebBatch(10, 5, new WebRules(), Now);
+        Assert.Equal(10, batch.Count(w => w.Kind == WebKind.Image));
+        Assert.Equal(5, batch.Count(w => w.Kind == WebKind.Page));
+        Assert.Equal(10, _archive.NextWebBatch(10, 5, new WebRules { PageBudgetBytes = 0 }, Now).Count);
+    }
+
     [Theory]
     [InlineData("""{"connection":"tor","torConnected":false,"homeNetworkBlocked":true,"directBlocked":true}""")]
     [InlineData("""{"connection":"tor","torConnected":true,"homeNetworkBlocked":false,"directBlocked":true}""")]

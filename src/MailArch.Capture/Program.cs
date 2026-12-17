@@ -41,10 +41,13 @@ var progress = new CaptureProgress();
 
 void Progress(string stage)
 {
-    progress.Stage = stage;
-    log(stage);
-    try { File.WriteAllText(Path.Combine(outDir, CaptureProtocol.ProgressFile), JsonSerializer.Serialize(progress, Json.Default.CaptureProgress)); }
-    catch (IOException) { }
+    lock (progress)
+    {
+        progress.Stage = stage;
+        log(stage);
+        try { File.WriteAllText(Path.Combine(outDir, CaptureProtocol.ProgressFile), JsonSerializer.Serialize(progress, Json.Default.CaptureProgress)); }
+        catch (IOException) { }
+    }
 }
 
 try
@@ -111,14 +114,17 @@ try
         Check("Test run: no network checks");
     }
 
-    // 4. Fetch. Pictures first, a few at a time; then pages, one at a time.
+    // 4. Fetch. Items not started before the time limit are left for the next run.
+    bool OutOfTime() => job.TimeLimitMinutes > 0 && watch.Elapsed.TotalMinutes > job.TimeLimitMinutes;
     var images = new Images(http);
-    var gate = new SemaphoreSlim(4);
-    await Task.WhenAll(job.Items.Where(i => i.Kind == WebKind.Image).Select(async item =>
+    var gate = new SemaphoreSlim(Math.Clamp(job.ImageParallel, 1, 32));
+    // Pictures and pages at the same time: pictures are quick, pages wait on the browser.
+    var imagesTask = Task.WhenAll(job.Items.Where(i => i.Kind == WebKind.Image).Select(async item =>
     {
         await gate.WaitAsync();
         try
         {
+            if (OutOfTime()) return;
             var r = testLocal || Images.Allowed(new Uri(item.Url))
                 ? await images.Fetch(item.Url, job.MaxImageBytes, CancellationToken.None, testLocal)
                 : new ImageResult(false, 0, null, null, null, "address not allowed", true);
@@ -139,24 +145,41 @@ try
     {
         if (browserExe == null) throw new Fatal("Microsoft Edge was not found in the sandbox");
         browser = await Browser.Start(browserExe, viaTor, temp, CancellationToken.None);
-        foreach (var item in pages)
+        var pageGate = new SemaphoreSlim(Math.Clamp(job.PageParallel, 1, 8));
+        await Task.WhenAll(pages.Select(async item =>
         {
-            var r = await browser.Capture(item.Url, job, CancellationToken.None);
-            log($"page {item.N}: {(r.Ok ? $"saved, {r.Mhtml!.Length:N0} bytes" : $"not saved ({r.Status}) {r.Error}")}");
-            if (r.Ok)
+            await pageGate.WaitAsync();
+            try
             {
-                Write(item.N, "body", r.Mhtml!);
-                if (r.Shot != null) Write(item.N, "shot", r.Shot);
+                if (OutOfTime()) return;
+                var r = await browser.Capture(item.Url, job, CancellationToken.None);
+                log($"page {item.N}: {(r.Ok ? $"saved, {r.Mhtml!.Length:N0} bytes" : $"not saved ({r.Status}) {r.Error}")}");
+                if (r.Ok)
+                {
+                    Write(item.N, "body", r.Mhtml!);
+                    if (r.Shot != null) Write(item.N, "shot", r.Shot);
+                }
+                WriteMeta(item.N, new CaptureMeta
+                {
+                    Ok = r.Ok, Status = r.Status, Type = r.Ok ? "multipart/related" : null, Title = r.Title, FinalUrl = r.FinalUrl,
+                    Error = r.Error, Permanent = r.Permanent,
+                });
             }
-            WriteMeta(item.N, new CaptureMeta
+            catch (Exception e) when (e is not OutOfMemoryException)
             {
-                Ok = r.Ok, Status = r.Status, Type = r.Ok ? "multipart/related" : null, Title = r.Title, FinalUrl = r.FinalUrl,
-                Error = r.Error, Permanent = r.Permanent,
-            });
-            progress.Done++;
-            Progress($"Saving pictures and pages: {progress.Done} of {progress.Total}");
-        }
+                log($"page {item.N}: failed: {e.Message}");
+                WriteMeta(item.N, new CaptureMeta { Ok = false, Error = e.Message });
+            }
+            finally
+            {
+                pageGate.Release();
+                lock (progress) progress.Done++;
+                Progress($"Saving pictures and pages: {progress.Done} of {progress.Total}");
+            }
+        }));
     }
+    await imagesTask;
+    if (OutOfTime()) log("Time limit reached: the rest is left for the next run.");
     exitCode = 0;
 }
 catch (Fatal f)

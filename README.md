@@ -278,6 +278,10 @@ Tor), as is trying a normal connection for a page that failed twice through Tor.
 the PC also covers the sandbox. Without Windows Sandbox (Windows Home), web capture is simply off;
 nothing else depends on it. A Windows Sandbox window may appear while it runs and closes by itself.
 
+Each sandbox run takes up to 1,200 pictures and 300 pages (12 pictures and 4 pages at a time) and
+stops starting new ones after 2½ hours; runs repeat until nothing is left or you press Stop.
+Results are checked and saved one at a time, so a large run never has to fit in memory.
+
 ## Third-party code
 
 MailKit/MimeKit (MIT), ZstdSharp (MIT), Microsoft.Data.Sqlite (MIT), HtmlSanitizer and

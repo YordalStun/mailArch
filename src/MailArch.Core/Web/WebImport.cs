@@ -12,7 +12,7 @@ public sealed class WebImportLimits
     public long MaxMetaBytes { get; init; } = 16 * 1024;
     public long MaxStatusBytes { get; init; } = 64 * 1024;
     public long MaxLogBytes { get; init; } = 1024 * 1024;
-    public long MaxTotalBytes { get; init; } = 600L * 1024 * 1024;
+    public long MaxTotalBytes { get; init; } = 16L * 1024 * 1024 * 1024; // per run; items are read one at a time
 }
 
 /// <summary>One thing to fetch, as the app sent it.</summary>
@@ -41,6 +41,8 @@ public sealed class ImportReport
     /// <summary>Files that were refused, and why. Never read.</summary>
     public List<string> Rejected { get; } = [];
     public CaptureDone? Done { get; set; }
+    public int OkCount { get; set; }
+    public int FailedCount { get; set; }
     /// <summary>The capture tool's log, as plain text with control characters removed (null if there was none).</summary>
     public string? Log { get; set; }
 }
@@ -58,7 +60,10 @@ public sealed class ImportReport
 /// </summary>
 public static partial class WebImport
 {
-    public static ImportReport Import(string outDir, IReadOnlyList<CaptureItem> job, WebImportLimits? limits = null)
+    /// <param name="accept">Called once the final report is read, before any item: false leaves every item unread (as missing).</param>
+    /// <param name="onItem">If given, each item is handed over as soon as it is checked instead of being kept in the report, so a large batch is never all in memory.</param>
+    public static ImportReport Import(string outDir, IReadOnlyList<CaptureItem> job, WebImportLimits? limits = null,
+        Func<CaptureDone?, bool>? accept = null, Action<ImportedItem>? onItem = null)
     {
         limits ??= WebImportLimits.Default;
         var report = new ImportReport();
@@ -115,25 +120,36 @@ public static partial class WebImport
         if (done != null)
             report.Done = ReadJson<CaptureDone>(done, limits.MaxStatusBytes, report.Rejected) is { } d ? CleanDone(d) : null;
 
+        if (accept != null && !accept(report.Done))
+        {
+            report.Missing.AddRange(job);
+            return report;
+        }
+        void Add(ImportedItem i)
+        {
+            if (i.Ok) report.OkCount++; else report.FailedCount++;
+            if (onItem != null) onItem(i); else report.Items.Add(i);
+        }
+
         foreach (var item in job)
         {
             if (!files.TryGetValue((item.N, "meta"), out var metaFile)) { report.Missing.Add(item); continue; }
             var meta = ReadJson<CaptureMeta>(metaFile, limits.MaxMetaBytes, report.Rejected);
-            if (meta == null) { report.Items.Add(Fail(item, "the capture tool's report was unreadable", false)); continue; }
+            if (meta == null) { Add(Fail(item, "the capture tool's report was unreadable", false)); continue; }
             if (!meta.Ok)
             {
-                report.Items.Add(Fail(item, PageCleaner.Text(meta.Error, 200) ?? $"not saved (HTTP {Math.Clamp(meta.Status, 0, 999)})", meta.Permanent));
+                Add(Fail(item, PageCleaner.Text(meta.Error, 200) ?? $"not saved (HTTP {Math.Clamp(meta.Status, 0, 999)})", meta.Permanent));
                 continue;
             }
-            if (!files.TryGetValue((item.N, "body"), out var bodyFile)) { report.Items.Add(Fail(item, "nothing was saved", false)); continue; }
+            if (!files.TryGetValue((item.N, "body"), out var bodyFile)) { Add(Fail(item, "nothing was saved", false)); continue; }
             var body = ReadCapped(bodyFile, item.Kind == WebKind.Image ? limits.MaxImageBytes : limits.MaxPageBytes);
-            if (body == null) { report.Items.Add(Fail(item, "could not be read", false)); continue; }
+            if (body == null) { Add(Fail(item, "could not be read", false)); continue; }
             var finalUrl = WebLinks.Normalize(meta.FinalUrl);
 
             if (item.Kind == WebKind.Image)
             {
                 var img = Sniff.Image(body);
-                report.Items.Add(img == null
+                Add(img == null
                     ? Fail(item, "not a picture that can be kept safely", true)
                     : new ImportedItem { Item = item, Ok = true, Content = body, ContentType = img.Value.mime, FinalUrl = finalUrl });
                 continue;
@@ -143,14 +159,14 @@ public static partial class WebImport
             PageCleaner.Result? page;
             try { page = isHtml ? PageCleaner.FromHtml(body, item.Url) : PageCleaner.FromMhtml(body, item.Url); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { page = null; } // a parser choked: keep nothing
-            if (page == null) { report.Items.Add(Fail(item, "the page could not be cleaned", false)); continue; }
+            if (page == null) { Add(Fail(item, "the page could not be cleaned", false)); continue; }
 
             byte[]? shot = null;
             if (files.TryGetValue((item.N, "shot"), out var shotFile) && ReadCapped(shotFile, limits.MaxShotBytes) is { } s
                 && Sniff.Image(s)?.mime is "image/jpeg" or "image/png")
                 shot = s;
 
-            report.Items.Add(new ImportedItem
+            Add(new ImportedItem
             {
                 Item = item, Ok = true, Content = System.Text.Encoding.UTF8.GetBytes(page.Html), ContentType = "text/html",
                 Title = PageCleaner.Text(meta.Title) ?? page.Title, Shot = shot, FinalUrl = finalUrl,

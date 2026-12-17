@@ -34,8 +34,11 @@ public sealed class WebCaptureService(MailArchive archive)
         $"https://archive.torproject.org/tor-package-archive/torbrowser/{TorVersion}/{TorFile}",
     ];
 
-    private const int BatchSize = 150;
-    private const int MaxBatchesPerRun = 4;
+    // One sandbox run: up to this many pictures and pages. Runs repeat until nothing is left.
+    private const int ImagesPerRun = 1200;
+    private const int PagesPerRun = 300;
+    // The tool stops starting new items after this, so a slow run still ends cleanly and keeps its work.
+    private const int RunMinutes = 150;
     private static readonly string[] SandboxProcesses = ["WindowsSandbox", "WindowsSandboxClient", "WindowsSandboxRemoteSession", "WindowsSandboxServer", "vmmemWindowsSandbox"];
 
     public static string Root => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MailArch", "WebCapture");
@@ -241,9 +244,10 @@ public sealed class WebCaptureService(MailArchive archive)
                 }
                 while (archive.ScanForWeb(500, rules, DateTimeOffset.UtcNow, ct) > 0) Report("Looking for pictures and links in new mail…", -1);
 
-                for (var b = 0; b < MaxBatchesPerRun; b++)
+                while (true)
                 {
-                    var batch = archive.NextWebBatch(BatchSize, rules, DateTimeOffset.UtcNow);
+                    ct.ThrowIfCancellationRequested();
+                    var batch = archive.NextWebBatch(ImagesPerRun, PagesPerRun, rules, DateTimeOffset.UtcNow);
                     if (batch.Count == 0) break;
                     var runs = new List<(List<WebEntry>, CaptureConnection)>();
                     if (connection == CaptureConnection.Tor && retryDirect)
@@ -259,6 +263,8 @@ public sealed class WebCaptureService(MailArchive archive)
                         var r = await RunSandboxAsync(entries, conn, ct);
                         check = r.Check;
                         total.Saved += r.Saved; total.Failed += r.Failed; total.NotReached += r.NotReached;
+                        LastSummary = $"So far: {total.Saved:N0} saved, {total.Failed:N0} could not be saved. {archive.GetWebStats().Waiting:N0} still to do.";
+                        Raise();
                         if (r.CheckFailed || r.Error != null && r.Saved + r.Failed == 0)
                         {
                             total.CheckFailed = r.CheckFailed;
@@ -327,6 +333,7 @@ public sealed class WebCaptureService(MailArchive archive)
         }
 
         var (job, items) = WebCaptureJobs.Build(entries, connection);
+        job.TimeLimitMinutes = RunMinutes;
         var jobDir = Path.Combine(RunDir, "job");
         var outDir = Path.Combine(RunDir, "out");
         foreach (var d in new[] { jobDir, outDir })
@@ -351,8 +358,9 @@ public sealed class WebCaptureService(MailArchive archive)
         Process.Start(new ProcessStartInfo(wsb) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Minimized });
 
         var pages = entries.Count(e => e.Kind == WebKind.Page);
-        var deadline = DateTime.UtcNow + TimeSpan.FromMinutes(6) + TimeSpan.FromSeconds(pages * 60 + (entries.Count - pages) * 5);
-        if (deadline > DateTime.UtcNow.AddMinutes(90)) deadline = DateTime.UtcNow.AddMinutes(90);
+        // The tool stops itself after RunMinutes; this is the backstop if it hangs.
+        var deadline = DateTime.UtcNow + TimeSpan.FromMinutes(8) + TimeSpan.FromSeconds(pages * 30 + (entries.Count - pages) * 3);
+        if (deadline > DateTime.UtcNow.AddMinutes(RunMinutes + 15)) deadline = DateTime.UtcNow.AddMinutes(RunMinutes + 15);
         var startedAt = DateTime.UtcNow;
         DateTime? doneAt = null;
         var seen = "";
@@ -376,8 +384,7 @@ public sealed class WebCaptureService(MailArchive archive)
         await Task.Delay(1000, ct); // let file handles go
 
         Report("Checking what the sandbox saved…", -1);
-        var report = WebImport.Import(outDir, items);
-        var result = WebCaptureJobs.Apply(archive, report, connection, DateTimeOffset.UtcNow);
+        var (result, report) = WebCaptureJobs.ImportAndApply(archive, outDir, items, connection, DateTimeOffset.UtcNow);
         WebImport.Clear(outDir);
         L($"Results: {result.Saved} saved, {result.Failed} failed, {result.NotReached} not reached, {result.Refused} file(s) refused.");
         foreach (var r in report.Rejected.Take(50)) L("Refused: " + r);
@@ -403,7 +410,7 @@ public sealed class WebCaptureService(MailArchive archive)
               <VideoInput>Disable</VideoInput>
               <PrinterRedirection>Disable</PrinterRedirection>
               <ClipboardRedirection>Disable</ClipboardRedirection>
-              <MemoryInMB>3072</MemoryInMB>
+              <MemoryInMB>4096</MemoryInMB>
               <MappedFolders>
                 <MappedFolder><HostFolder>{X(ToolsDir)}</HostFolder><SandboxFolder>C:\MailArch\tools</SandboxFolder><ReadOnly>true</ReadOnly></MappedFolder>
                 <MappedFolder><HostFolder>{X(jobDir)}</HostFolder><SandboxFolder>C:\MailArch\job</SandboxFolder><ReadOnly>true</ReadOnly></MappedFolder>

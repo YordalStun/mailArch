@@ -31,6 +31,34 @@ public static class WebCaptureJobs
         return (job, items);
     }
 
+    /// <summary>Did the sandbox prove its network was locked down for this connection?</summary>
+    public static bool Passed(CaptureDone? d, CaptureConnection connection) =>
+        d != null && d.Connection == connection && d.HomeNetworkBlocked && (connection != CaptureConnection.Tor || d.TorConnected && d.DirectBlocked);
+
+    private static void Keep(MailArchive archive, ImportedItem item, DateTimeOffset now)
+    {
+        if (item.Ok) archive.SaveWeb(item.Item.WebId, item.Content!, item.ContentType!, item.Title, item.Shot, now, item.FinalUrl);
+        else archive.WebFailed(item.Item.WebId, item.Error ?? "not saved", item.Permanent, now);
+    }
+
+    /// <summary>Reads the results folder and keeps each item as soon as it passes its checks (nothing at all unless the network check passed).</summary>
+    public static (WebRunResult result, ImportReport report) ImportAndApply(MailArchive archive, string outDir, IReadOnlyList<CaptureItem> items,
+        CaptureConnection connection, DateTimeOffset now, WebImportLimits? limits = null)
+    {
+        var report = WebImport.Import(outDir, items, limits, done => Passed(done, connection), item => Keep(archive, item, now));
+        var result = new WebRunResult
+        {
+            Saved = report.OkCount, Failed = report.FailedCount, NotReached = report.Missing.Count, Refused = report.Rejected.Count,
+            Check = Describe(report.Done, connection), Error = report.Done?.Error,
+        };
+        if (!Passed(report.Done, connection))
+        {
+            result.CheckFailed = true;
+            result.Error ??= "The sandbox did not report a passing network check, so nothing was kept.";
+        }
+        return (result, report);
+    }
+
     /// <summary>
     /// Keeps what passed the import checks. If the sandbox did not report a passing network
     /// self-check, nothing is kept: the run is treated as if it had not happened.
@@ -39,9 +67,7 @@ public static class WebCaptureJobs
     {
         var result = new WebRunResult { NotReached = report.Missing.Count, Refused = report.Rejected.Count, Check = Describe(report.Done, connection) };
         var d = report.Done;
-        var passed = d != null && d.Connection == connection && d.HomeNetworkBlocked
-                     && (connection != CaptureConnection.Tor || d.TorConnected && d.DirectBlocked);
-        if (!passed)
+        if (!Passed(d, connection))
         {
             result.CheckFailed = true;
             result.Error = d?.Error ?? "The sandbox did not report a passing network check, so nothing was kept.";
@@ -52,16 +78,8 @@ public static class WebCaptureJobs
 
         foreach (var item in report.Items)
         {
-            if (item.Ok)
-            {
-                archive.SaveWeb(item.Item.WebId, item.Content!, item.ContentType!, item.Title, item.Shot, now, item.FinalUrl);
-                result.Saved++;
-            }
-            else
-            {
-                archive.WebFailed(item.Item.WebId, item.Error ?? "not saved", item.Permanent, now);
-                result.Failed++;
-            }
+            Keep(archive, item, now);
+            if (item.Ok) result.Saved++; else result.Failed++;
         }
         return result;
     }
