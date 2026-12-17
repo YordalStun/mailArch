@@ -138,6 +138,22 @@ public sealed class WebCaptureService(MailArchive archive)
         File.Move(tmp, CaptureExe, overwrite: true);
     }
 
+    /// <summary>
+    /// Makes sure the sandbox runs the capture tool this version of MailArch carries (an update
+    /// replaces it). Returns a line for the run log.
+    /// </summary>
+    private static string EnsureCaptureToolCurrent()
+    {
+        using var s = typeof(WebCaptureService).Assembly.GetManifestResourceStream("capture/MailArch.Capture.exe");
+        if (s == null) return "this build carries no capture tool; using the installed one";
+        var carried = SHA256.HashData(s);
+        var installed = File.Exists(CaptureExe) ? SHA256.HashData(File.ReadAllBytes(CaptureExe)) : [];
+        var id = Convert.ToHexString(carried)[..12];
+        if (carried.AsSpan().SequenceEqual(installed)) return $"up to date ({id})";
+        InstallCaptureTool();
+        return $"replaced with the version this MailArch carries ({id})";
+    }
+
     private static async Task InstallTorAsync(IProgress<string> progress, CancellationToken ct)
     {
         byte[]? bundle = null;
@@ -301,7 +317,7 @@ public sealed class WebCaptureService(MailArchive archive)
         L($"MailArch {typeof(WebCaptureService).Assembly.GetName().Version}, Windows {Environment.OSVersion.Version}, " +
           $"edition {Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "EditionID", "?")}");
         L($"Connection: {connection}. {entries.Count} item(s): {entries.Count(e => e.Kind == WebKind.Image)} pictures, {entries.Count(e => e.Kind == WebKind.Page)} pages.");
-        L($"Capture tool: {(File.Exists(CaptureExe) ? new FileInfo(CaptureExe).Length.ToString("N0") + " bytes" : "MISSING")}; Tor: {FindTor() ?? "MISSING"}");
+        L($"Capture tool: {EnsureCaptureToolCurrent()}, {new FileInfo(CaptureExe).Length:N0} bytes; Tor: {FindTor() ?? "MISSING"}");
         var already = RunningSandboxProcesses();
         if (already.Count > 0)
         {
