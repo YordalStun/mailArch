@@ -9,6 +9,8 @@
     <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
     <!-- libjxl (BSD-3-Clause), the JPEG XL reference library: only its native binaries are used, through JpegXl.cs. -->
     <PackageReference Include="JxlNet" Version="0.12.0.5" />
+    <!-- HtmlSanitizer (MIT): allow-list cleaning of saved web pages, which come from the untrusted sandbox. -->
+    <PackageReference Include="HtmlSanitizer" Version="11.0.88" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="MailArch.Tests" />

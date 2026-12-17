@@ -92,6 +92,11 @@ public sealed partial class MailArchive : IDisposable
         if (!cols.Contains("options"))
             Exec(_db, null, "ALTER TABLE accounts ADD COLUMN options TEXT");
         cols.Clear();
+        using (var r = Cmd(_db, null, "PRAGMA table_info(messages)").ExecuteReader())
+            while (r.Read()) cols.Add(r.GetString(1));
+        if (!cols.Contains("web_scan"))
+            Exec(_db, null, "ALTER TABLE messages ADD COLUMN web_scan INTEGER; CREATE INDEX IF NOT EXISTS messages_web_scan ON messages(web_scan);");
+        cols.Clear();
         using (var r = Cmd(_db, null, "PRAGMA table_info(blobs)").ExecuteReader())
             while (r.Read()) cols.Add(r.GetString(1));
         if (!cols.Contains("block_id"))

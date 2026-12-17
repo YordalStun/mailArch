@@ -2,7 +2,7 @@ namespace MailArch.Core.Storage;
 
 internal static class Schema
 {
-    public const int Version = 3;
+    public const int Version = 4;
 
     public const string Sql = """
         CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
@@ -91,6 +91,17 @@ internal static class Schema
         CREATE TABLE IF NOT EXISTS blocks(
             id INTEGER PRIMARY KEY, account_id INTEGER, pack INTEGER NOT NULL, offset INTEGER NOT NULL,
             clen INTEGER NOT NULL, rlen INTEGER NOT NULL, created INTEGER NOT NULL);
+
+        -- Web content saved with emails (images they show, pages they link to). One row per address.
+        -- status: 0 waiting, 1 saved, 2 failed for good, 3 skipped.
+        CREATE TABLE IF NOT EXISTS web(
+            id INTEGER PRIMARY KEY, url TEXT NOT NULL UNIQUE, kind INTEGER NOT NULL, status INTEGER NOT NULL DEFAULT 0,
+            not_before INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, next_try INTEGER NOT NULL DEFAULT 0,
+            captured INTEGER, final_url TEXT, title TEXT, content_type TEXT, blob_hash BLOB, shot_hash BLOB,
+            size INTEGER NOT NULL DEFAULT 0, note TEXT);
+        CREATE INDEX IF NOT EXISTS web_queue ON web(status, kind, next_try);
+        CREATE TABLE IF NOT EXISTS message_web(
+            message_id INTEGER NOT NULL, web_id INTEGER NOT NULL, PRIMARY KEY(message_id, web_id)) WITHOUT ROWID;
 
         CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(
             subject, sender, recipients, body, files,
