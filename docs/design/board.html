@@ -239,7 +239,7 @@ li.doing .dot{border-color:var(--acc);background:conic-gradient(var(--acc) 0 50%
 
 <script>
 {
-const NOW={title:"Optimize: mail packed together (about 40% smaller) and photos shrunk losslessly (about 20%), 59 tests passing",detail:"Runs after each backup and from History, with progress"};
+const NOW={title:"Web capture add-on: pictures and linked pages saved with mail, fetched in Windows Sandbox through Tor, 133 tests passing",detail:"Needs a first real run on a Windows Pro PC with Windows Sandbox"};
 const PHASES=[
  ["Plan and design",[
   ["done","Settle app style, sign-in, deletion and secret handling"],
@@ -275,6 +275,16 @@ const PHASES=[
   ["done","Drafts, Spam, Trash and every custom folder"],
   ["done","Flags, read state, size and server dates kept"],
   ["done","Mark messages deleted on server, never remove"]]],
+ ["Web capture (optional add-on)",[
+  ["done","Pick what to save: pictures (not tracking pixels), first-level links (not unsubscribe, confirm, sign-in, pay and similar)","Links wait until mail is 2 days old; last 12 months only; Spam skipped; each address saved once"],
+  ["done","Save queue with retries (a day, then a week) and a 20 GB space limit for pages"],
+  ["done","Capture tool for Windows Sandbox: firewall lock-down, Tor, headless Edge over DevTools","Tested end to end on Linux with Chromium and a local web server"],
+  ["done","Self-check before fetching: Tor confirmed, home network and direct internet unreachable","If any check fails nothing is fetched, and nothing from the run is kept"],
+  ["done","Treat the sandbox's results as hostile: file, JSON, picture and page checks","90 known attack pages, fuzzing, and a real browser check that nothing loads or runs"],
+  ["done","Setup in Settings: switch on Windows Sandbox, download Tor (pinned SHA-256), install the tool"],
+  ["done","History card with progress and the last connection check"],
+  ["done","Preview shows saved pictures; links offer saved copy or live page; locked-down saved-page window"],
+  ["todo","First real run on a Windows Pro PC","Windows Sandbox can't run on GitHub's build machines"]]],
  ["Scheduler and tray",[
   ["done","Schedule: every N hours, daily time, on startup"],
   ["done","Parallel accounts with limits and retry backoff"],
