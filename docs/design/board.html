@@ -239,7 +239,7 @@ li.doing .dot{border-color:var(--acc);background:conic-gradient(var(--acc) 0 50%
 
 <script>
 {
-const NOW={title:"Web capture: faster runs for very large queues (400k links), saved pictures packed with JPEG XL, 137 tests passing",detail:"Tor and home-network checks pass on a real PC; waiting on a re-test of the direct-internet block"};
+const NOW={title:"Mail list shows Fully archived / Just mail; pages can be watched in the sandbox while saved; nothing kept twice; 146 tests passing",detail:"Tor and home-network checks pass on a real PC; waiting on a re-test of the direct-internet block"};
 const PHASES=[
  ["Plan and design",[
   ["done","Settle app style, sign-in, deletion and secret handling"],
@@ -287,6 +287,9 @@ const PHASES=[
   ["done","Logs for every run (Settings → Open logs)","Found and fixed: netsh 'group', stale tool copy, sandbox's built-in outbound allow rules"],
   ["done","Large queues: 1,200 pictures + 300 pages per run, 12 + 4 at a time, runs repeat until empty","Each run stops cleanly after 2½ h; results are checked and saved one at a time"],
   ["done","Saved web pictures and page screenshots packed losslessly with JPEG XL"],
+  ["done","Nothing kept twice: tracking tags dropped, same final page shared, pictures and fonts inside pages stored once"],
+  ["done","Mail list: each email marked Fully archived or Just mail"],
+  ["done","Show pages while they are saved: browser windows and a live log inside the sandbox window","Tested with a real browser on a virtual screen"],
   ["doing","First full real run on a Windows Pro PC","Tor ✓ and home network blocked ✓; direct-internet block fix waiting for a re-test"]]],
  ["Scheduler and tray",[
   ["done","Schedule: every N hours, daily time, on startup"],
