@@ -239,7 +239,7 @@ li.doing .dot{border-color:var(--acc);background:conic-gradient(var(--acc) 0 50%
 
 <script>
 {
-const NOW={title:"Web capture add-on: pictures and linked pages saved with mail, fetched in Windows Sandbox through Tor, 133 tests passing",detail:"Needs a first real run on a Windows Pro PC with Windows Sandbox"};
+const NOW={title:"Web capture: faster runs for very large queues (400k links), saved pictures packed with JPEG XL, 137 tests passing",detail:"Tor and home-network checks pass on a real PC; waiting on a re-test of the direct-internet block"};
 const PHASES=[
  ["Plan and design",[
   ["done","Settle app style, sign-in, deletion and secret handling"],
@@ -284,7 +284,10 @@ const PHASES=[
   ["done","Setup in Settings: switch on Windows Sandbox, download Tor (pinned SHA-256), install the tool"],
   ["done","History card with progress and the last connection check"],
   ["done","Preview shows saved pictures; links offer saved copy or live page; locked-down saved-page window"],
-  ["todo","First real run on a Windows Pro PC","Windows Sandbox can't run on GitHub's build machines"]]],
+  ["done","Logs for every run (Settings → Open logs)","Found and fixed: netsh 'group', stale tool copy, sandbox's built-in outbound allow rules"],
+  ["done","Large queues: 1,200 pictures + 300 pages per run, 12 + 4 at a time, runs repeat until empty","Each run stops cleanly after 2½ h; results are checked and saved one at a time"],
+  ["done","Saved web pictures and page screenshots packed losslessly with JPEG XL"],
+  ["doing","First full real run on a Windows Pro PC","Tor ✓ and home network blocked ✓; direct-internet block fix waiting for a re-test"]]],
  ["Scheduler and tray",[
   ["done","Schedule: every N hours, daily time, on startup"],
   ["done","Parallel accounts with limits and retry backoff"],
