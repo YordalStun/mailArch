@@ -52,13 +52,13 @@ try
 
     var browserExe = opts.Get("--browser") ?? Browser.FindEdge();
     var torExe = opts.Get("--tor") ?? Tor.FindExe(toolsDir);
-    var self = Environment.ProcessPath ?? "";
 
     if (!testLocal)
     {
         // 1. Lock down.
         Progress("Locking the network down");
-        var fw = Firewall.LockDown(job.Connection, torExe, [self, browserExe ?? ""], NetCheck.DnsServers(), log);
+        if (viaTor && torExe != null) torExe = Tor.CopyToLocalDisk(torExe, Path.Combine(temp, "tor-bin")); // firewall rules match local paths reliably
+        var fw = Firewall.LockDown(job.Connection, torExe, NetCheck.DnsServers(), log);
         if (fw.Count > 0) throw new Fatal("The firewall could not be set: " + string.Join("; ", fw));
         checks.Add("Firewall: everything blocked except " + (viaTor ? "Tor" : "the public internet"));
 

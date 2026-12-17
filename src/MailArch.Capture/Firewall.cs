@@ -41,7 +41,7 @@ internal static class Firewall
     }
 
     /// <summary>Applies the rules. Returns problems (empty when all rules are in place).</summary>
-    public static List<string> LockDown(CaptureConnection mode, string? torExe, IEnumerable<string> directPrograms, IEnumerable<IPAddress> dnsServers, Action<string> log)
+    public static List<string> LockDown(CaptureConnection mode, string? torExe, IEnumerable<IPAddress> dnsServers, Action<string> log)
     {
         var problems = new List<string>();
         void Run(string args)
@@ -64,8 +64,8 @@ internal static class Firewall
         }
         else
         {
-            foreach (var p in directPrograms)
-                Run($"advfirewall firewall add rule name=\"{Group}: {Path.GetFileName(p)}\" group=\"{Group}\" dir=out action=allow program=\"{p}\" remoteip={publicRanges} enable=yes profile=any");
+            // Any program, but only to public internet addresses: never the home network or this PC's host.
+            Run($"advfirewall firewall add rule name=\"{Group}: internet\" group=\"{Group}\" dir=out action=allow remoteip={publicRanges} enable=yes profile=any");
             // Names still have to be looked up: allow only that, only to the sandbox's own DNS server.
             var dns = string.Join(",", dnsServers.Select(d => d.ToString()));
             if (dns.Length > 0)

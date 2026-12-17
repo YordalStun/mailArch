@@ -62,6 +62,8 @@ jobs:
           if ($errors) { $errors | ForEach-Object { Write-Error $_.ToString() }; exit 1 }
       - name: Test (Dovecot tests skip on Windows)
         run: dotnet test tests/MailArch.Tests -c Release
+      - name: Publish the web capture tool (embedded in the app, runs inside Windows Sandbox)
+        run: dotnet publish src/MailArch.Capture -c Release -r win-x64 -o artifacts/capture
       - name: Publish single-file exe
         run: >
           dotnet publish src/MailArch.App -c Release -r win-x64 --self-contained

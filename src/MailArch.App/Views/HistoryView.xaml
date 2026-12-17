@@ -79,6 +79,26 @@
                 </DockPanel>
             </Border>
 
+            <!-- Web capture: pictures and linked pages saved with the mail, fetched in Windows Sandbox -->
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,0,0,0">
+                        <Button x:Name="WebButton" Content="Save now" Click="WebSave_Click" />
+                        <Button x:Name="StopWeb" Content="Stop" Click="StopWeb_Click" Margin="8,0,0,0" Visibility="Collapsed" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="Saved pictures and pages" Style="{StaticResource SectionTitle}" />
+                        <TextBlock x:Name="WebText" Style="{StaticResource Subtle}" FontSize="13" TextWrapping="Wrap" />
+                        <StackPanel x:Name="WebPanel" Margin="0,10,0,0" Visibility="Collapsed">
+                            <TextBlock x:Name="WebStatus" FontSize="13" TextWrapping="Wrap" />
+                            <ProgressBar x:Name="WebBar" Style="{StaticResource ThinBar}" Margin="0,6,0,0" />
+                        </StackPanel>
+                        <TextBlock x:Name="WebCheck" FontSize="12.5" Margin="0,8,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="WebLast" Style="{StaticResource Subtle}" FontSize="12.5" Margin="0,4,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
             <Grid Margin="0,16,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />

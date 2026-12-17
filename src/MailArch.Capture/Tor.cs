@@ -20,6 +20,24 @@ internal sealed class Tor : IDisposable
         return null;
     }
 
+    /// <summary>Copies the Tor bundle (tor/ and data/) from the read-only tools folder to the sandbox's own disk.</summary>
+    public static string CopyToLocalDisk(string torExe, string into)
+    {
+        var bundle = Path.GetDirectoryName(Path.GetDirectoryName(torExe))!;
+        foreach (var sub in new[] { "tor", "data" })
+        {
+            var from = Path.Combine(bundle, sub);
+            if (!Directory.Exists(from)) continue;
+            foreach (var f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+            {
+                var to = Path.Combine(into, sub, Path.GetRelativePath(from, f));
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                File.Copy(f, to, overwrite: true);
+            }
+        }
+        return Path.Combine(into, "tor", Path.GetFileName(torExe));
+    }
+
     /// <summary>Starts Tor and waits until it has fully connected to the Tor network.</summary>
     public static async Task<Tor> Start(string torExe, string dataDir, Action<string> log, TimeSpan timeout)
     {

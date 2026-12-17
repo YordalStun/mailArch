@@ -11,6 +11,7 @@ using MailArch.Core;
 using MailArch.Core.Export;
 using MailArch.Core.Storage;
 using MailArch.Core.Viewer;
+using MailArch.Core.Web;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
 using MimeKit;
@@ -102,6 +103,7 @@ public partial class MailView : UserControl, IActivatable
     private MessageItem? _current;
     private MimeMessage? _currentMime;
     private PreviewDocument? _currentDoc;
+    private Dictionary<string, WebEntry> _currentWeb = [];
     private bool _allowImages;
     private Task? _webReady;
 
@@ -361,13 +363,15 @@ public partial class MailView : UserControl, IActivatable
         var id = item.Summary.Id;
         try
         {
-            var (mime, atts, locs) = await Task.Run(() =>
+            var (mime, atts, locs, web) = await Task.Run(() =>
             {
                 var raw = AppHost.Archive.GetRawMessage(id);
-                return (MimeMessage.Load(new MemoryStream(raw)), AppHost.Archive.GetAttachments(id), AppHost.Archive.GetLocations(id));
+                return (MimeMessage.Load(new MemoryStream(raw)), AppHost.Archive.GetAttachments(id), AppHost.Archive.GetLocations(id),
+                        AppHost.Archive.GetWebForMessage(id));
             });
             if (_current?.Summary.Id != id) return;
             _currentMime = mime;
+            _currentWeb = web.Values.Where(w => w is { Status: WebStatus.Saved, Kind: WebKind.Image, BlobHash: not null }).ToDictionary(w => w.Url);
             ShowHeader(item.Summary, mime, atts, locs);
             await RenderAsync();
         }
@@ -432,13 +436,14 @@ public partial class MailView : UserControl, IActivatable
             {
                 if (a.Uri.StartsWith(PreviewBuilder.Origin, StringComparison.OrdinalIgnoreCase)) return;
                 a.Cancel = true;
-                OpenExternal(a.Uri);
+                Links.Open(a.Uri, Window.GetWindow(this)); // offers the saved copy, if there is one
             };
             core.NewWindowRequested += (_, a) =>
             {
                 a.Handled = true;
-                OpenExternal(a.Uri);
+                Links.Open(a.Uri, Window.GetWindow(this));
             };
+            core.DownloadStarting += (_, a) => a.Cancel = true;
         }
         catch (Exception)
         {
@@ -448,16 +453,13 @@ public partial class MailView : UserControl, IActivatable
         }
     }
 
-    private static void OpenExternal(string uri)
-    {
-        if (Uri.TryCreate(uri, UriKind.Absolute, out var u) && (u.Scheme is "http" or "https" or "mailto"))
-            Process.Start(new ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true });
-    }
 
     private async Task RenderAsync()
     {
         if (_currentMime == null) return;
-        _currentDoc = PreviewBuilder.Build(_currentMime, _allowImages);
+        var saved = _currentWeb;
+        _currentDoc = PreviewBuilder.Build(_currentMime, _allowImages,
+            url => WebLinks.Normalize(url) is { } u && saved.TryGetValue(u, out var w) ? w.Id : null);
         ImagesBar.Visibility = _currentDoc.BlockedRemoteImages > 0 ? Visibility.Visible : Visibility.Collapsed;
         ImagesText.Text = $"{_currentDoc.BlockedRemoteImages} remote image{(_currentDoc.BlockedRemoteImages == 1 ? " was" : "s were")} blocked to protect your privacy.";
         _webReady ??= InitWebAsync(); // created once the preview pane is visible
@@ -477,6 +479,17 @@ public partial class MailView : UserControl, IActivatable
             var bytes = System.Text.Encoding.UTF8.GetBytes(_currentDoc.Html);
             e.Response = env.CreateWebResourceResponse(new MemoryStream(bytes), 200, "OK", "Content-Type: text/html; charset=utf-8");
             return;
+        }
+        if (uri.AbsolutePath.StartsWith("/web/") && long.TryParse(uri.AbsolutePath[5..], out var webId)
+            && _currentWeb.Values.FirstOrDefault(w => w.Id == webId) is { BlobHash: { } hash })
+        {
+            // A picture saved with this email. Served only if its bytes are a picture type we allow.
+            var bytes = AppHost.Archive.ReadWebContent(hash);
+            if (Sniff.Image(bytes)?.mime is { } type)
+            {
+                e.Response = env.CreateWebResourceResponse(new MemoryStream(bytes), 200, "OK", $"Content-Type: {type}\r\nX-Content-Type-Options: nosniff");
+                return;
+            }
         }
         if (uri.AbsolutePath.StartsWith("/cid/") && _currentMime != null)
         {

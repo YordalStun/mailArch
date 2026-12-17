@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using MailArch.App.Services;
 using MailArch.Core;
+using MailArch.Core.Web;
 using Microsoft.Win32;
 
 namespace MailArch.App.Views;
@@ -27,6 +28,10 @@ public partial class SettingsView : UserControl, IActivatable
     private static readonly (string label, NotifyMode mode)[] Notifies =
         [("Only on errors", NotifyMode.ErrorsOnly), ("After every backup", NotifyMode.Always), ("Never", NotifyMode.Never)];
 
+    private static readonly (string label, CaptureConnection value)[] Connections =
+        [("Through Tor", CaptureConnection.Tor), ("Normal connection", CaptureConnection.Direct)];
+    private static readonly int[] Budgets = [5, 10, 20, 50, 100];
+
     private bool _loading;
 
     public SettingsView()
@@ -37,6 +42,9 @@ public partial class SettingsView : UserControl, IActivatable
         Parallel.ItemsSource = ParallelOptions.Select(p => p.ToString()).ToList();
         MaxSize.ItemsSource = Sizes.Select(s => s.label).ToList();
         Notify.ItemsSource = Notifies.Select(n => n.label).ToList();
+        WebConnectionBox.ItemsSource = Connections.Select(c => c.label).ToList();
+        WebBudget.ItemsSource = Budgets.Select(b => $"{b} GB").ToList();
+        AppHost.WebCapture.Changed += ShowWebSetup;
         Load();
     }
 
@@ -57,9 +65,14 @@ public partial class SettingsView : UserControl, IActivatable
         AutoOptimize.IsChecked = s.AutoOptimize;
         StartWithWindows.IsChecked = s.StartWithWindows;
         RemoteImages.IsChecked = s.LoadRemoteImages;
+        WebCaptureOn.IsChecked = s.WebCapture;
+        WebConnectionBox.SelectedIndex = Math.Max(0, Array.FindIndex(Connections, c => c.value == s.WebConnection));
+        WebBudget.SelectedIndex = Math.Max(0, Array.IndexOf(Budgets, s.WebPageBudgetGB) is var b && b >= 0 ? b : 2);
+        WebRetryDirect.IsChecked = s.WebRetryDirect;
         ArchivePath.Text = s.ArchivePath;
         _loading = false;
         UpdateNext();
+        ShowWebSetup();
     }
 
     private void UpdateNext()
@@ -87,9 +100,56 @@ public partial class SettingsView : UserControl, IActivatable
         s.AutoOptimize = AutoOptimize.IsChecked == true;
         s.StartWithWindows = StartWithWindows.IsChecked == true;
         s.LoadRemoteImages = RemoteImages.IsChecked == true;
+        s.WebCapture = WebCaptureOn.IsChecked == true;
+        if (WebConnectionBox.SelectedIndex >= 0) s.WebConnection = Connections[WebConnectionBox.SelectedIndex].value;
+        if (WebBudget.SelectedIndex >= 0) s.WebPageBudgetGB = Budgets[WebBudget.SelectedIndex];
+        s.WebRetryDirect = WebRetryDirect.IsChecked == true;
         AppHost.SaveSettings();
         UpdateNext();
+        ShowWebSetup();
     }
+
+    private bool _settingUp;
+
+    private void ShowWebSetup()
+    {
+        var w = AppHost.WebCapture;
+        var state = w.State();
+        WebRetryDirect.IsEnabled = AppHost.Settings.WebConnection == CaptureConnection.Tor;
+        WebSetupButton.Visibility = state is WebSetupState.SandboxOff or WebSetupState.ToolsMissing ? Visibility.Visible : Visibility.Collapsed;
+        WebSetupButton.IsEnabled = !_settingUp;
+        WebTestButton.Visibility = state == WebSetupState.Ready ? Visibility.Visible : Visibility.Collapsed;
+        WebTestButton.IsEnabled = !w.Running;
+        if (_settingUp) return;
+        WebSetupText.Text = w.Running ? w.Status
+            : state == WebSetupState.Ready
+                ? "Set up." + (AppHost.Settings.LastWebCheck.Length > 0 ? " Last check: " + AppHost.Settings.LastWebCheck : " Check the connection to see the sandbox prove its lock-down.")
+                : WebCaptureService.Describe(state);
+        if (!w.Running && w.LastSummary.StartsWith("Check")) WebSetupText.Text = w.LastSummary;
+    }
+
+    private async void WebSetup_Click(object sender, RoutedEventArgs e)
+    {
+        _settingUp = true;
+        ShowWebSetup();
+        var progress = new Progress<string>(t => WebSetupText.Text = t);
+        try
+        {
+            await AppHost.WebCapture.SetUpAsync(progress);
+        }
+        catch (Exception ex)
+        {
+            WebSetupText.Text = ex.Message;
+            _settingUp = false;
+            ShowWebSetup();
+            WebSetupText.Text = ex.Message;
+            return;
+        }
+        _settingUp = false;
+        ShowWebSetup();
+    }
+
+    private void WebTest_Click(object sender, RoutedEventArgs e) => AppHost.WebCapture.Start(automatic: false, checkOnly: true);
 
     private void DailyTime_LostFocus(object sender, RoutedEventArgs e)
     {

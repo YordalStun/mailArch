@@ -17,6 +17,9 @@ and lets you read, search and export it later.
 - **Viewer**: folder tree, full-text search (`from:`, `to:`, `subject:`, `filename:`,
   `has:attachment`, `is:deleted`, `before:`, `after:`), a safe preview (no scripts, remote images
   blocked until you allow them), headers and source, print or save as PDF.
+- **Web capture** (optional add-on): the pictures emails show and the pages they link to are
+  saved with the mail, so it still looks right years later. Fetched inside Windows Sandbox,
+  through Tor by default. Clicking a link offers the saved copy or the live page.
 - **Export**: one message or thousands at once, as `.eml` files, an MBOX file, a ZIP, or just
   the attachments.
 - **Backups page**: live progress per account, pause, resume, cancel; history of every run with
@@ -218,9 +221,68 @@ Imports an MBOX file, a Maildir, a folder of `.eml` files, or a folder holding a
 (subfolders become folders), and keeps importing what is added on later backups. Exports from
 Gmail Takeout, Apple Mail and most other mail programs are MBOX files.
 
+## Web capture
+
+Mail from years ago often shows broken pictures: the images were never in the email, only
+links to them, and the sites are gone. With web capture switched on (it is by default, once
+set up), MailArch saves the pictures each email shows, and the pages it links to (one level:
+not the links on those pages). Clicking a link in an email then asks whether to open the
+**saved copy** (as it was then) or the **live page**.
+
+What is saved:
+
+- **Pictures** in every email (except Spam/Junk), old mail included. Tracking pixels (1×1
+  images and known open-trackers) are skipped.
+- **Linked pages**, once an email is 2 days old (when one-time links have usually expired), for
+  mail from the last 12 months. Links that may *do* something when opened are never followed:
+  unsubscribe (including the sender's List-Unsubscribe address), confirm, verify, sign in,
+  reset password, accept or decline, pay, delete and the like, and downloads.
+- Each address is saved once however many emails use it. Pages stop at about 10 MB, and new
+  pages stop being saved when saved web content reaches 20 GB (adjustable; pictures carry on).
+  Failures are retried after a day, then a week, then given up.
+
+**How it stays safe.** Opening a link tells the sender your email address is read and lets a
+web page run code, so no page is ever opened on your PC itself:
+
+1. Everything is fetched inside **Windows Sandbox**, a throwaway copy of Windows that is wiped
+   when it closes (Windows 10/11 Pro, Enterprise or Education; **Settings → Web capture → Set up**
+   switches it on). It has no clipboard, printer, microphone, camera or graphics card access.
+   The only connection with the PC is three folders: the capture tool and the list of addresses
+   (read only), and an empty results folder.
+2. Inside, before anything is fetched, the capture tool locks the network down with Windows
+   Firewall: all outgoing traffic is blocked; with **Tor** (the default) only the Tor program may
+   go out, and only to public internet addresses. Pages are opened in Edge set to send
+   everything, name lookups included, through Tor, so websites see a Tor address, not yours.
+3. Then it **proves** the lock-down: Tor must be fully connected and confirmed by
+   check.torproject.org; your router, your PC and other home network addresses must be
+   unreachable; and the internet must be unreachable except through Tor. If any check fails,
+   nothing is fetched and nothing from that run is kept. **History** shows the last result, for
+   example *Tor connected, home network blocked, no way out except Tor ✓*, and
+   **Check connection** in Settings runs it on demand.
+4. MailArch reads the results folder only after the sandbox has shut down, and treats it as
+   hostile: only expected plain files for addresses it asked for (no folders, links or extras),
+   size-checked before reading; small strictly-shaped status files; pictures kept only if their
+   bytes prove they are PNG, JPEG, GIF or WebP of a sane size (never SVG); and pages rebuilt into
+   one self-contained file with no scripts, frames, forms or anything that can load from the
+   internet, pictures and fonts embedded only after their bytes are checked, then cleaned again
+   with an allow-list sanitizer (HtmlSanitizer) and checked a third time. The tests include
+   about 90 known attack pages, random fuzzing, and opening every cleaned page in a real browser
+   with scripts on to check that nothing loads or runs.
+5. Saved pages are shown in a window with scripts off, a strict content policy, every request
+   answered by MailArch (anything not part of the page is refused) and no navigation, downloads
+   or pop-ups.
+
+Tor is the official Tor Expert Bundle, downloaded from the Tor Project at setup and checked
+against its published SHA-256. **Normal connection** is an option (faster, and some sites block
+Tor), as is trying a normal connection for a page that failed twice through Tor. A VPN running on
+the PC also covers the sandbox. Without Windows Sandbox (Windows Home), web capture is simply off;
+nothing else depends on it. A Windows Sandbox window may appear while it runs and closes by itself.
+
 ## Third-party code
 
-MailKit/MimeKit (MIT), ZstdSharp (MIT), Microsoft.Data.Sqlite (MIT), and libjxl, the JPEG XL
+MailKit/MimeKit (MIT), ZstdSharp (MIT), Microsoft.Data.Sqlite (MIT), HtmlSanitizer and
+AngleSharp (MIT), Tor (BSD-3-Clause, downloaded from the Tor Project when web capture is set
+up), and libjxl, the JPEG XL
 reference library (BSD-3-Clause, Copyright the JPEG XL Project Authors), with brotli (MIT),
 whose native binaries come from the JxlNet package.
 
@@ -240,7 +302,11 @@ The sync tests run against a real Dovecot server and are skipped when Dovecot is
 installed. On Linux, install `dovecot-imapd` and `dovecot-pop3d` and run the tests as root
 (Dovecot drops to its own user).
 
-To make the single-file exe:
+To make the single-file exe, first build the web capture tool, which the app carries inside it:
+
+```bash
+dotnet publish src/MailArch.Capture -c Release -r win-x64 -o artifacts/capture
+```
 
 ```bash
 dotnet publish src/MailArch.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true

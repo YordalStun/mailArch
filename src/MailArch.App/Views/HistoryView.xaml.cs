@@ -4,6 +4,7 @@ using System.Windows.Media;
 using MailArch.App.Services;
 using MailArch.Core;
 using MailArch.Core.Storage;
+using MailArch.Core.Web;
 
 namespace MailArch.App.Views;
 
@@ -44,7 +45,9 @@ public partial class HistoryView : UserControl, IActivatable
         InitializeComponent();
         AppHost.ArchiveChanged += () => { if (IsVisible) _ = LoadAsync(); };
         AppHost.Optimizer.Changed += ShowOptimizer;
+        AppHost.WebCapture.Changed += ShowWeb;
         Loaded += (_, _) => ShowOptimizer();
+        Loaded += (_, _) => ShowWeb();
         Loaded += (_, _) => _ = LoadAsync();
     }
 
@@ -57,6 +60,8 @@ public partial class HistoryView : UserControl, IActivatable
         var archive = AppHost.Archive;
         var (stats, daily, byAccount, accounts, runs) = await Task.Run(() =>
             (archive.GetStats(), archive.GetDailyArchived(14), archive.GetStoredBytesByAccount(), archive.GetAccounts(), archive.GetRuns(200)));
+        _webStats = await Task.Run(archive.GetWebStats);
+        ShowWeb();
 
         var ratio = stats.Ratio;
         Headline.Text = stats.Messages == 0
@@ -117,6 +122,40 @@ public partial class HistoryView : UserControl, IActivatable
     }
 
     private void Optimize_Click(object sender, RoutedEventArgs e) => AppHost.Optimizer.Start(automatic: false);
+
+    private WebStats? _webStats;
+
+    private void ShowWeb()
+    {
+        var w = AppHost.WebCapture;
+        var s = AppHost.Settings;
+        var state = w.State();
+        var running = w.Running;
+        WebButton.Visibility = running || state != WebSetupState.Ready || !s.WebCapture ? Visibility.Collapsed : Visibility.Visible;
+        StopWeb.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+        WebPanel.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+        if (running)
+        {
+            WebStatus.Text = w.Status;
+            WebBar.IsIndeterminate = w.Progress < 0;
+            WebBar.Value = Math.Max(0, w.Progress);
+        }
+        var st = _webStats;
+        WebText.Text = !s.WebCapture ? "Switched off in Settings." :
+            state != WebSetupState.Ready ? WebCaptureService.Describe(state) + " Set it up in Settings, under Web capture." :
+            st == null ? "" :
+            $"{st.SavedImages:N0} pictures and {st.SavedPages:N0} linked pages saved ({Format.Bytes(st.Bytes)}). " +
+            $"{st.Waiting:N0} waiting" + (st.Failed > 0 ? $", {st.Failed:N0} could not be saved" : "") + ". " +
+            "Everything is fetched inside Windows Sandbox" + (s.WebConnection == CaptureConnection.Tor ? ", through Tor." : ".");
+        WebCheck.Text = s.LastWebCheck.Length > 0 ? "Last connection check: " + s.LastWebCheck : "";
+        WebCheck.Foreground = (Application.Current.TryFindResource(s.LastWebCheck.EndsWith("✓") ? "SystemFillColorSuccessBrush" : "SystemFillColorCriticalBrush") as Brush) ?? Brushes.Gray;
+        var last = w.LastSummary.Length > 0 ? w.LastSummary : s.LastWebCapture;
+        WebLast.Text = running ? "A Windows Sandbox window may appear while this runs; it closes itself when done." : last;
+    }
+
+    private void WebSave_Click(object sender, RoutedEventArgs e) => AppHost.WebCapture.Start(automatic: false);
+
+    private void StopWeb_Click(object sender, RoutedEventArgs e) => AppHost.WebCapture.Stop();
 
     private void StopOptimize_Click(object sender, RoutedEventArgs e) => AppHost.Optimizer.Stop();
 

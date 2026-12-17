@@ -30,6 +30,10 @@
     <EmbeddedResource Include="..\..\receiver\cloudflare\wrangler.toml" LogicalName="receiver/wrangler.toml" />
     <EmbeddedResource Include="..\..\receiver\cloudflare\setup.ps1" LogicalName="receiver/setup.ps1" />
     <EmbeddedResource Include="..\..\receiver\cloudflare\package.json" LogicalName="receiver/package.json" />
+    <!-- The web capture tool, installed into Windows Sandbox's tools folder by Settings > Web capture > Set up.
+         Built first with: dotnet publish src/MailArch.Capture -c Release -r win-x64 -o artifacts/capture -->
+    <EmbeddedResource Include="..\..\artifacts\capture\MailArch.Capture.exe" LogicalName="capture/MailArch.Capture.exe"
+                      Condition="Exists('..\..\artifacts\capture\MailArch.Capture.exe')" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\MailArch.Core\MailArch.Core.csproj" />

@@ -130,6 +130,60 @@
                 </DockPanel>
             </Border>
 
+            <!-- Web capture add-on -->
+            <TextBlock Text="Web capture" Style="{StaticResource SectionTitle}" Margin="0,18,0,6" />
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <CheckBox DockPanel.Dock="Right" x:Name="WebCaptureOn" Click="Changed" VerticalAlignment="Center" />
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Text="Save pictures and linked pages with emails" Style="{StaticResource RowTitle}" />
+                        <TextBlock Style="{StaticResource Subtle}" FontSize="13" TextWrapping="Wrap" Text="So mail still looks right years from now. Saves the pictures emails show, and the pages they link to (once an email is 2 days old, for the last 12 months). Never opens unsubscribe, confirm, sign-in or similar links, tracking pixels, or anything in Spam. Clicking a link then offers the saved copy or the live page." />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Row}">
+                <StackPanel>
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="WebSetupButton" Content="Set up" Click="WebSetup_Click" Style="{DynamicResource AccentButtonStyle}" />
+                            <Button x:Name="WebTestButton" Content="Check connection" Click="WebTest_Click" Margin="8,0,0,0" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,16,0">
+                            <TextBlock Text="Sandbox and Tor" Style="{StaticResource RowTitle}" />
+                            <TextBlock Style="{StaticResource Subtle}" FontSize="13" TextWrapping="Wrap" Text="Web pages are opened only inside Windows Sandbox, a throwaway copy of Windows that is wiped after each use. Before anything is fetched it locks its own network down and proves it can't reach your home network (and, with Tor, the internet except through Tor). What it saves is checked and cleaned before it is kept." />
+                        </StackPanel>
+                    </DockPanel>
+                    <TextBlock x:Name="WebSetupText" FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <ComboBox DockPanel.Dock="Right" x:Name="WebConnectionBox" Width="200" SelectionChanged="Changed" VerticalAlignment="Center" />
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Text="Connection" Style="{StaticResource RowTitle}" />
+                        <TextBlock Style="{StaticResource Subtle}" FontSize="13" TextWrapping="Wrap" Text="Through Tor, websites can't see your IP address or location. Some sites block Tor. A VPN running on this PC also covers the sandbox." />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <CheckBox DockPanel.Dock="Right" x:Name="WebRetryDirect" Click="Changed" VerticalAlignment="Center" />
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Text="If a site blocks Tor, try a normal connection" Style="{StaticResource RowTitle}" />
+                        <TextBlock Style="{StaticResource Subtle}" FontSize="13" TextWrapping="Wrap" Text="A page that fails twice through Tor gets one last try without it. That site can then see your IP address." />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
+                    <ComboBox DockPanel.Dock="Right" x:Name="WebBudget" Width="200" SelectionChanged="Changed" VerticalAlignment="Center" />
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Text="Space for saved pages" Style="{StaticResource RowTitle}" />
+                        <TextBlock Style="{StaticResource Subtle}" FontSize="13" Text="New pages stop being saved at this size. Pictures carry on." />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
             <Border Style="{StaticResource Row}">
                 <StackPanel>
                     <DockPanel>
