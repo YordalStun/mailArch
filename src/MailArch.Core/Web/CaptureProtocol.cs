@@ -7,7 +7,7 @@ namespace MailArch.Core.Web;
 /// How the app and the capture tool inside Windows Sandbox talk. There is no other channel:
 /// the app writes <c>job.json</c> into a folder the sandbox can only read, and the tool writes
 /// its results into a separate empty folder, which the app reads only after the sandbox has
-/// shut down. Everything in that folder is treated as hostile (see <see cref="WebImport"/>).
+/// shut down. Everything in that folder is treated as hostile (see WebImport).
 ///
 /// Results folder, flat, nothing else allowed:
 ///   progress.json        - while running: how far it got
@@ -22,6 +22,7 @@ public static class CaptureProtocol
     public const string ProgressFile = "progress.json";
     public const string DoneFile = "done.json";
 
+#if !CAPTURE_TOOL
     public static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -30,7 +31,10 @@ public static class CaptureProtocol
         MaxDepth = 6,
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
+#endif
 }
+
+public enum WebKind { Image = 1, Page = 2 }
 
 public enum CaptureConnection { Tor, Direct }
 
@@ -41,8 +45,9 @@ public sealed class CaptureJob
     public CaptureConnection Connection { get; set; } = CaptureConnection.Tor;
     /// <summary>Seconds one page may take.</summary>
     public int PageTimeout { get; set; } = 45;
-    public long MaxPageBytes { get; set; } = WebImportLimits.Default.MaxPageBytes;
-    public long MaxImageBytes { get; set; } = WebImportLimits.Default.MaxImageBytes;
+    public long MaxPageBytes { get; set; } = 10L * 1024 * 1024;
+    public long MaxImageBytes { get; set; } = 5L * 1024 * 1024;
+    public long MaxShotBytes { get; set; } = 3L * 1024 * 1024;
     public List<CaptureJobItem> Items { get; set; } = [];
 }
 

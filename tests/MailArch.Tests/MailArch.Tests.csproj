@@ -24,11 +24,13 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\MailArch.Core\MailArch.Core.csproj" />
     <ProjectReference Include="..\..\src\MailArch.Sync\MailArch.Sync.csproj" />
+    <!-- Built only, then run as its own program by CaptureToolTests. -->
+    <ProjectReference Include="..\..\src\MailArch.Capture\MailArch.Capture.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- Generated pictures (blurred shapes), for the lossless JPEG tests. -->
-    <None Include="Assets\*.jpg" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Assets\*.jpg;Assets\*.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="BrowserCheck\check.js" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

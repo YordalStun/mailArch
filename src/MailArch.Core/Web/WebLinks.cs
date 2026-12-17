@@ -4,8 +4,6 @@ using MimeKit;
 
 namespace MailArch.Core.Web;
 
-public enum WebKind { Image = 1, Page = 2 }
-
 /// <summary>A web address an email shows (image) or links to (page).</summary>
 public sealed record WebRef(WebKind Kind, string Url);
 
