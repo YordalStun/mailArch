@@ -69,6 +69,16 @@ internal static class Firewall
     {
         var problems = new List<string>();
         log("Locking the network down");
+        // Windows comes with outgoing allow rules of its own, and any allow rule beats the
+        // "block outgoing" default. This copy of Windows is thrown away afterwards, so they all go.
+        var (_, before) = Netsh("advfirewall firewall show rule name=all dir=out");
+        var allowRules = before.Split('\n').Count(l => l.TrimStart().StartsWith("Action:") && l.Contains("Allow"));
+        var names = before.Split('\n').Where(l => l.StartsWith("Rule Name:")).Select(l => l[10..].Trim()).ToList();
+        log($"Outgoing rules already there: {names.Count} ({allowRules} allow). First few: {string.Join(" | ", names.Take(15))}");
+        var (deleteCode, deleteOut) = Netsh("advfirewall firewall delete rule name=all dir=out");
+        log($"netsh advfirewall firewall delete rule name=all dir=out -> exit {deleteCode}: {deleteOut.Trim()}");
+        if (deleteCode != 0 && !deleteOut.Contains("No rules match", StringComparison.OrdinalIgnoreCase))
+            problems.Add("netsh could not remove the existing outgoing rules: " + deleteOut.Trim());
         foreach (var args in new[]
                  {
                      "advfirewall set allprofiles state on",
@@ -78,6 +88,10 @@ internal static class Firewall
             Run(args, problems, log);
         if (mode == CaptureConnection.Tor && torExe == null) { problems.Add("Tor is missing"); return problems; }
         foreach (var rule in Rules(mode, torExe ?? "", dnsServers)) Run(rule, problems, log);
+        var (_, policy) = Netsh("advfirewall show allprofiles firewallpolicy");
+        log("Firewall policy now: " + string.Join(" ", policy.Split('\n').Select(l => l.Trim()).Where(l => l.Contains("Policy") || l.EndsWith("Settings:"))));
+        var (_, after) = Netsh("advfirewall firewall show rule name=all dir=out");
+        log("Outgoing rules now: " + string.Join(" | ", after.Split('\n').Where(l => l.StartsWith("Rule Name:")).Select(l => l[10..].Trim())));
         return problems;
     }
 
@@ -102,7 +116,7 @@ internal static class Firewall
     {
         var (code, output) = Netsh(args);
         log($"netsh {(args.Length > 160 ? args[..160] + "…" : args)} -> exit {code}{(code != 0 ? ": " + output.Trim() : "")}");
-        if (code != 0) problems.Add($"netsh {string.Join(" ", args.Split(' ')[0..4])}: {output.Trim()}");
+        if (code != 0) problems.Add($"netsh {string.Join(" ", args.Split(' ')[0..4])}: {(output.Length > 200 ? output[..200] : output).Trim()}");
     }
 
     private static string NotPublicList() =>
@@ -119,7 +133,7 @@ internal static class Firewall
             using var p = Process.Start(psi)!;
             var output = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
             if (!p.WaitForExit(30_000)) { p.Kill(); return (-1, "timed out"); }
-            return (p.ExitCode, output.Length > 200 ? output[..200] : output);
+            return (p.ExitCode, output.Length > 200_000 ? output[..200_000] : output);
         }
         catch (Exception e) { return (-1, e.Message); }
     }

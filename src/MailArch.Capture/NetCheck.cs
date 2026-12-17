@@ -14,16 +14,24 @@ internal static class NetCheck
 
     public static async Task<Outcome> TryConnect(IPAddress ip, int port, int timeoutMs = 2500)
     {
+        var (outcome, how) = await TryConnectWithDetail(ip, port, timeoutMs);
+        Log.Write($"try {ip}:{port} -> {outcome} ({how})");
+        return outcome;
+    }
+
+    private static async Task<(Outcome, string)> TryConnectWithDetail(IPAddress ip, int port, int timeoutMs)
+    {
         using var s = new Socket(ip.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
         using var cts = new CancellationTokenSource(timeoutMs);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             await s.ConnectAsync(new IPEndPoint(ip, port), cts.Token);
-            return Outcome.Reachable;
+            return (Outcome.Reachable, $"connected in {watch.ElapsedMilliseconds} ms from {s.LocalEndPoint}");
         }
-        catch (SocketException e) when (e.SocketErrorCode == SocketError.ConnectionRefused) { return Outcome.Reachable; }
-        catch (SocketException) { return Outcome.Blocked; }
-        catch (OperationCanceledException) { return Outcome.Blocked; }
+        catch (SocketException e) when (e.SocketErrorCode == SocketError.ConnectionRefused) { return (Outcome.Reachable, $"refused by the other end in {watch.ElapsedMilliseconds} ms"); }
+        catch (SocketException e) { return (Outcome.Blocked, $"{e.SocketErrorCode} in {watch.ElapsedMilliseconds} ms"); }
+        catch (OperationCanceledException) { return (Outcome.Blocked, $"no answer in {timeoutMs} ms"); }
     }
 
     /// <summary>Machines on the home network this sandbox can see: its gateway (the PC), DHCP and DNS servers, and the usual router addresses.</summary>
@@ -83,6 +91,7 @@ internal static class NetCheck
         {
             using var cts = new CancellationTokenSource(5000);
             var found = await Dns.GetHostAddressesAsync("www.example.com", cts.Token);
+            Log.Write("name lookup outside Tor -> " + string.Join(", ", found.Select(f => f.ToString())));
             if (found.Length > 0) leaks.Add("name lookups work outside Tor");
         }
         catch (Exception e) when (e is SocketException or OperationCanceledException) { }
