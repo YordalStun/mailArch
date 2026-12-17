@@ -265,6 +265,7 @@ public sealed class WebCaptureService(MailArchive archive)
                         total.Saved += r.Saved; total.Failed += r.Failed; total.NotReached += r.NotReached;
                         LastSummary = $"So far: {total.Saved:N0} saved, {total.Failed:N0} could not be saved. {archive.GetWebStats().Waiting:N0} still to do.";
                         Raise();
+                        if (r.Saved > 0) AppHost.RaiseArchiveChanged(); // the mail list shows which emails are now fully archived
                         if (r.CheckFailed || r.Error != null && r.Saved + r.Failed == 0)
                         {
                             total.CheckFailed = r.CheckFailed;
@@ -334,6 +335,8 @@ public sealed class WebCaptureService(MailArchive archive)
 
         var (job, items) = WebCaptureJobs.Build(entries, connection);
         job.TimeLimitMinutes = RunMinutes;
+        var show = AppHost.Settings.WebShowPages;
+        job.ShowPages = show;
         var jobDir = Path.Combine(RunDir, "job");
         var outDir = Path.Combine(RunDir, "out");
         foreach (var d in new[] { jobDir, outDir })
@@ -347,6 +350,8 @@ public sealed class WebCaptureService(MailArchive archive)
         File.WriteAllText(Path.Combine(jobDir, "run.cmd"),
             "@echo off\r\n" +
             "echo Sandbox started %DATE% %TIME% as %USERNAME% > C:\\MailArch\\out\\log.txt\r\n" +
+            // Shown: a window that follows the log, beside the browser windows.
+            (show ? "start \"MailArch is saving pages\" powershell -NoProfile -Command \"$host.UI.RawUI.WindowTitle='MailArch is saving pages'; Get-Content C:\\MailArch\\out\\log.txt -Wait -Tail 40\"\r\n" : "") +
             "\"C:\\MailArch\\tools\\MailArch.Capture.exe\" --job C:\\MailArch\\job --out C:\\MailArch\\out --tools C:\\MailArch\\tools >> C:\\MailArch\\out\\log.txt 2>&1\r\n" +
             "echo Capture tool exit code %ERRORLEVEL% >> C:\\MailArch\\out\\log.txt\r\n" +
             "shutdown /s /t 0\r\n");
@@ -355,7 +360,7 @@ public sealed class WebCaptureService(MailArchive archive)
         L("Starting Windows Sandbox with " + wsb);
 
         Report(connection == CaptureConnection.Tor ? "Starting Windows Sandbox and connecting to Tor…" : "Starting Windows Sandbox…", -1);
-        Process.Start(new ProcessStartInfo(wsb) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Minimized });
+        Process.Start(new ProcessStartInfo(wsb) { UseShellExecute = true, WindowStyle = show ? ProcessWindowStyle.Normal : ProcessWindowStyle.Minimized });
 
         var pages = entries.Count(e => e.Kind == WebKind.Page);
         // The tool stops itself after RunMinutes; this is the backstop if it hangs.

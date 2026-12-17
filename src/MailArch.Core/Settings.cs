@@ -33,6 +33,8 @@ public sealed class AppSettings
     public int WebPageBudgetGB { get; set; } = 20;
     /// <summary>A page that fails twice through Tor gets one last try over a normal connection.</summary>
     public bool WebRetryDirect { get; set; }
+    /// <summary>Show the pages on the Windows Sandbox screen while they are saved.</summary>
+    public bool WebShowPages { get; set; } = true;
     public string LastWebCapture { get; set; } = "";
     public string LastWebCheck { get; set; } = "";
     /// <summary>OAuth client registrations, remembered so they are entered once.</summary>

@@ -282,6 +282,13 @@ Each sandbox run takes up to 1,200 pictures and 300 pages (12 pictures and 4 pag
 stops starting new ones after 2½ hours; runs repeat until nothing is left or you press Stop.
 Results are checked and saved one at a time, so a large run never has to fit in memory.
 
+**Show pages while they are saved** (on by default, in Settings) opens each page in a browser
+window inside the Windows Sandbox window, next to a window following the capture log, so you can
+watch what it is doing. Turn it off to save in the background with no windows.
+
+In the mail list, each email says **Fully archived** once the email and every picture and linked
+page it uses are saved, or **Just mail** while only the email itself is.
+
 Nothing is kept twice. Tracking tags (`utm_…`, `fbclid`, `mc_eid` and similar) are removed from
 links, so the same page linked from many newsletters is one address. Each address is fetched once.
 Links that end up at the same page (click-tracking redirects) share one saved copy. Pictures and

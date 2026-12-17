@@ -54,6 +54,8 @@ public sealed class CaptureJob
     public int PageParallel { get; set; } = 4;
     /// <summary>After this many minutes no new item is started, so the run ends cleanly and what was saved is kept (0 = no limit).</summary>
     public int TimeLimitMinutes { get; set; }
+    /// <summary>Show each page in a browser window on the sandbox's screen while it is saved, and the tool's log in a window.</summary>
+    public bool ShowPages { get; set; }
     public long MaxPageBytes { get; set; } = 10L * 1024 * 1024;
     public long MaxImageBytes { get; set; } = 5L * 1024 * 1024;
     public long MaxShotBytes { get; set; } = 3L * 1024 * 1024;

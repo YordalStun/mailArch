@@ -93,11 +93,14 @@ public sealed class CaptureToolTests : IDisposable
         return Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "MailArch.Capture", "bin", config, "net10.0", "MailArch.Capture.dll"));
     }
 
-    [SkippableFact]
-    public void The_capture_tool_saves_pages_and_pictures_that_then_pass_the_import_checks()
+    [SkippableTheory]
+    [InlineData(false)]
+    [InlineData(true)] // pages shown in browser windows: needs a screen (xvfb-run on Linux)
+    public void The_capture_tool_saves_pages_and_pictures_that_then_pass_the_import_checks(bool show)
     {
         var browser = FindBrowser();
         Skip.If(browser == null && Environment.GetEnvironmentVariable("MAILARCH_REQUIRE_BROWSER") != "1", "no Chromium here");
+        Skip.If(show && OperatingSystem.IsLinux() && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")), "no screen to show pages on");
         Assert.NotNull(browser);
         Assert.True(File.Exists(ToolPath()), ToolPath());
 
@@ -114,7 +117,7 @@ public sealed class CaptureToolTests : IDisposable
         };
         var job = new CaptureJob
         {
-            Connection = CaptureConnection.Direct, PageTimeout = 30,
+            Connection = CaptureConnection.Direct, PageTimeout = 30, ShowPages = show,
             Items = items.Select(i => new CaptureJobItem { N = i.N, Url = i.Url, Kind = i.Kind }).ToList(),
         };
         File.WriteAllText(Path.Combine(_root, "job", CaptureProtocol.JobFile), JsonSerializer.Serialize(job, CaptureProtocol.Json));

@@ -19,6 +19,7 @@ internal sealed class Browser : IAsyncDisposable
     private readonly string _profile;
 
     private Browser(Process p, Cdp cdp, string profile) { _process = p; _cdp = cdp; _profile = profile; }
+    private bool _show;
 
     public static string? FindEdge()
     {
@@ -31,13 +32,13 @@ internal sealed class Browser : IAsyncDisposable
         return null;
     }
 
-    public static async Task<Browser> Start(string exe, bool viaTor, string tempDir, CancellationToken ct)
+    public static async Task<Browser> Start(string exe, bool viaTor, string tempDir, CancellationToken ct, bool show = false)
     {
         var profile = Path.Combine(tempDir, "browser-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(profile);
         var args = new List<string>
         {
-            "--headless=new", "--remote-debugging-port=0", $"--user-data-dir={profile}",
+            "--remote-debugging-port=0", $"--user-data-dir={profile}",
             "--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-extensions", "--disable-component-update",
             "--disable-background-networking", "--disable-domain-reliability", "--disable-client-side-phishing-detection",
             "--disable-default-apps", "--disable-breakpad", "--metrics-recording-only", "--no-pings", "--mute-audio",
@@ -46,6 +47,10 @@ internal sealed class Browser : IAsyncDisposable
             "--disable-quic", "--deny-permission-prompts", "--block-new-web-contents", "--disable-notifications",
             "--hide-scrollbars", "--window-size=1280,900", "--lang=en-US",
         };
+        // Shown: each page gets its own window on the sandbox's screen. The windows cover each other, so
+        // they must keep working when hidden. Not shown: no windows at all.
+        if (show) args.AddRange(["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--window-position=0,0"]);
+        else args.Insert(0, "--headless=new");
         if (viaTor)
         {
             args.Add($"--proxy-server=socks5://127.0.0.1:{Tor.SocksPort}");
@@ -75,7 +80,7 @@ internal sealed class Browser : IAsyncDisposable
 
         var cdp = await Cdp.Connect(new Uri($"ws://127.0.0.1:{int.Parse(lines[0])}{lines[1]}"), ct);
         await cdp.Send("Browser.setDownloadBehavior", w => w.WriteString("behavior", "deny"));
-        return new Browser(p, cdp, profile);
+        return new Browser(p, cdp, profile) { _show = show };
     }
 
     private static readonly string[] Blocked =
@@ -88,7 +93,7 @@ internal sealed class Browser : IAsyncDisposable
     public async Task<PageResult> Capture(string url, CaptureJob job, CancellationToken ct)
     {
         var timeout = TimeSpan.FromSeconds(Math.Clamp(job.PageTimeout, 10, 180));
-        var target = (await _cdp.Send("Target.createTarget", w => w.WriteString("url", "about:blank"))).Str("targetId")!;
+        var target = (await _cdp.Send("Target.createTarget", w => { w.WriteString("url", "about:blank"); if (_show) w.WriteBoolean("newWindow", true); })).Str("targetId")!;
         var session = (await _cdp.Send("Target.attachToTarget", w => { w.WriteString("targetId", target); w.WriteBoolean("flatten", true); })).Str("sessionId")!;
 
         var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

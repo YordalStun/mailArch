@@ -144,7 +144,7 @@ try
     if (pages.Count > 0)
     {
         if (browserExe == null) throw new Fatal("Microsoft Edge was not found in the sandbox");
-        browser = await Browser.Start(browserExe, viaTor, temp, CancellationToken.None);
+        browser = await Browser.Start(browserExe, viaTor, temp, CancellationToken.None, job.ShowPages);
         var pageGate = new SemaphoreSlim(Math.Clamp(job.PageParallel, 1, 8));
         await Task.WhenAll(pages.Select(async item =>
         {
@@ -152,8 +152,10 @@ try
             try
             {
                 if (OutOfTime()) return;
+                var site = Uri.TryCreate(item.Url, UriKind.Absolute, out var pu) ? pu.Host : "?";
+                log($"page {item.N}: opening {site}");
                 var r = await browser.Capture(item.Url, job, CancellationToken.None);
-                log($"page {item.N}: {(r.Ok ? $"saved, {r.Mhtml!.Length:N0} bytes" : $"not saved ({r.Status}) {r.Error}")}");
+                log($"page {item.N} ({site}): {(r.Ok ? $"saved, {r.Mhtml!.Length:N0} bytes" : $"not saved ({r.Status}) {r.Error}")}");
                 if (r.Ok)
                 {
                     Write(item.N, "body", r.Mhtml!);

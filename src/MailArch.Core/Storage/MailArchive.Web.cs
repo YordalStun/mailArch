@@ -89,7 +89,8 @@ public sealed partial class MailArchive
                     Cmd(_db, _tx, "INSERT OR IGNORE INTO message_web(message_id, web_id) SELECT $m, id FROM web WHERE url=$u",
                         ("$m", id), ("$u", w.Url)).Run();
                 }
-                Cmd(_db, _tx, "UPDATE messages SET web_scan=1 WHERE id=$id", ("$id", id)).Run();
+                // 2 = only in Spam/Junk: looked at, but its pictures and links are not saved.
+                Cmd(_db, _tx, "UPDATE messages SET web_scan=$s WHERE id=$id", ("$s", junkOnly ? 2 : 1), ("$id", id)).Run();
             }
         }
         Checkpoint();

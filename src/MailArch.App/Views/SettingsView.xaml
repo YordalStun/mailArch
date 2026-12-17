@@ -177,6 +177,15 @@
             </Border>
             <Border Style="{StaticResource Row}">
                 <DockPanel>
+                    <CheckBox DockPanel.Dock="Right" x:Name="WebShowPages" Click="Changed" VerticalAlignment="Center" />
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Text="Show pages while they are saved" Style="{StaticResource RowTitle}" />
+                        <TextBlock Style="{StaticResource Subtle}" FontSize="13" TextWrapping="Wrap" Text="Each page opens in a browser window inside the Windows Sandbox window, next to a window that shows what it is doing. Saving is a little slower." />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Row}">
+                <DockPanel>
                     <ComboBox DockPanel.Dock="Right" x:Name="WebBudget" Width="200" SelectionChanged="Changed" VerticalAlignment="Center" />
                     <StackPanel Margin="0,0,16,0">
                         <TextBlock Text="Space for saved pages" Style="{StaticResource RowTitle}" />

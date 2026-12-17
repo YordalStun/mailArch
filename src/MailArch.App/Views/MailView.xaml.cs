@@ -60,6 +60,11 @@ public sealed class MessageItem(MessageSummary m) : Observable
     public string Snippet => Summary.Snippet;
     public bool HasAttachments => Summary.AttachmentCount > 0;
     public bool DeletedOnServer => Summary.DeletedOnServer;
+    public string ArchiveText => Summary.FullyArchived ? "Fully archived" : "Just mail";
+    public string ArchiveTip => Summary.FullyArchived
+        ? "The email and every picture and linked page in it are saved."
+        : "The email is saved. Its pictures and linked pages are not all saved yet.";
+    public bool FullyArchived => Summary.FullyArchived;
     public FontWeight Weight => Summary.Flags.HasFlag(MailFlags.Seen) ? FontWeights.Normal : FontWeights.SemiBold;
 }
 

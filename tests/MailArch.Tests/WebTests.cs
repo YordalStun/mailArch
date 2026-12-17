@@ -257,6 +257,28 @@ public sealed class WebTests : IDisposable
     }
 
     [Fact]
+    public void An_email_is_fully_archived_once_everything_it_uses_is_saved()
+    {
+        var plain = Store(Html("<p>No pictures here</p>"));
+        var withPicture = Store(Html("""<img src="https://cdn.shop.example/full.png">"""));
+        var spamOnly = Store(Html("<p>Win!</p>"), _junk);
+        _archive.Checkpoint();
+        bool Full(long id) => _archive.Query(new MessageQuery { Limit = 100 }).Single(m => m.Id == id).FullyArchived;
+
+        Assert.False(Full(plain)); // not looked at yet
+        _archive.ScanForWeb(100, new WebRules(), Now);
+        Assert.True(Full(plain));   // nothing outside the email
+        Assert.False(Full(withPicture));
+        Assert.False(Full(spamOnly)); // junk: its pictures and links are never saved
+
+        var pic = _archive.GetWebByUrl("https://cdn.shop.example/full.png")!;
+        _archive.WebFailed(pic.Id, "not found", permanent: true, Now);
+        Assert.False(Full(withPicture));
+        _archive.SaveWeb(pic.Id, TestImages.Png(4, 4), "image/png", null, null, Now, null);
+        Assert.True(Full(withPicture));
+    }
+
+    [Fact]
     public void Failures_are_retried_after_a_day_then_a_week_then_given_up()
     {
         Store(Html("""<img src="https://cdn.shop.example/flaky.png">"""));

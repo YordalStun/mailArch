@@ -202,6 +202,8 @@ public sealed class MessageSummary
     public string Snippet { get; set; } = "";
     public MailFlags Flags { get; set; }
     public bool DeletedOnServer { get; set; }
+    /// <summary>The email and every picture and linked page it uses are saved (not only the email itself).</summary>
+    public bool FullyArchived { get; set; }
     public string? MessageIdHeader { get; set; }
     public DateTimeOffset ArchivedAt { get; set; }
 }

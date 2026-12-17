@@ -116,6 +116,19 @@
                                               ToolTip="Select for export" />
                                     <TextBlock Grid.Column="1" Text="{Binding Who}" FontWeight="{Binding Weight}" TextTrimming="CharacterEllipsis" />
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="8,0,0,0">
+                                        <TextBlock Text="{Binding ArchiveText}" ToolTip="{Binding ArchiveTip}" FontSize="11" Margin="0,0,8,0"
+                                                   VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding FullyArchived}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
                                         <TextBlock Text="&#xE723;" Style="{StaticResource Icon}" FontSize="12" Margin="0,0,4,0"
                                                    Visibility="{Binding HasAttachments, Converter={StaticResource BoolVis}}"
                                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}" />

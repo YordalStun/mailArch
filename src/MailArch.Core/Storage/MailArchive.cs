@@ -572,7 +572,8 @@ public sealed partial class MailArchive : IDisposable
             SELECT m.id, m.account_id, m.subject, m.from_name, m.from_addr, m.to_addrs, m.date, m.raw_size, m.stored_size,
                    m.attachments, m.snippet, m.message_id, m.archived,
                    COALESCE((SELECT l.flags FROM locations l WHERE l.message_id=m.id {scope} ORDER BY l.deleted_at IS NOT NULL LIMIT 1), 0),
-                   {deleted}
+                   {deleted},
+                   m.web_scan=1 AND NOT EXISTS(SELECT 1 FROM message_web mw JOIN web w ON w.id=mw.web_id WHERE mw.message_id=m.id AND w.status<>{(int)WebStatus.Saved})
             FROM messages m
             {(where.Count > 0 ? "WHERE " + string.Join(" AND ", where) : "")}
             ORDER BY m.date DESC, m.id DESC LIMIT $lim OFFSET $off
@@ -590,6 +591,7 @@ public sealed partial class MailArchive : IDisposable
                     MessageIdHeader = r.IsDBNull(11) ? null : r.GetString(11),
                     ArchivedAt = DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(12)),
                     Flags = (MailFlags)r.GetInt32(13), DeletedOnServer = r.GetInt64(14) != 0,
+                    FullyArchived = !r.IsDBNull(15) && r.GetInt64(15) != 0,
                 });
             return list;
         }

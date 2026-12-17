@@ -69,6 +69,7 @@ public partial class SettingsView : UserControl, IActivatable
         WebConnectionBox.SelectedIndex = Math.Max(0, Array.FindIndex(Connections, c => c.value == s.WebConnection));
         WebBudget.SelectedIndex = Math.Max(0, Array.IndexOf(Budgets, s.WebPageBudgetGB) is var b && b >= 0 ? b : 2);
         WebRetryDirect.IsChecked = s.WebRetryDirect;
+        WebShowPages.IsChecked = s.WebShowPages;
         ArchivePath.Text = s.ArchivePath;
         _loading = false;
         UpdateNext();
@@ -104,6 +105,7 @@ public partial class SettingsView : UserControl, IActivatable
         if (WebConnectionBox.SelectedIndex >= 0) s.WebConnection = Connections[WebConnectionBox.SelectedIndex].value;
         if (WebBudget.SelectedIndex >= 0) s.WebPageBudgetGB = Budgets[WebBudget.SelectedIndex];
         s.WebRetryDirect = WebRetryDirect.IsChecked == true;
+        s.WebShowPages = WebShowPages.IsChecked == true;
         AppHost.SaveSettings();
         UpdateNext();
         ShowWebSetup();
