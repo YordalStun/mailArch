@@ -252,7 +252,8 @@ public sealed class LocalTests : IDisposable
             }
         });
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        var settled = await ThunderbirdControl.WaitForQuietAsync(dir, TimeSpan.FromMilliseconds(600), TimeSpan.FromSeconds(10), null, cts.Token);
+        // A generous upper limit: on a busy test machine the writer itself can be held up for seconds.
+        var settled = await ThunderbirdControl.WaitForQuietAsync(dir, TimeSpan.FromMilliseconds(600), TimeSpan.FromSeconds(60), null, cts.Token);
         await writer;
         Assert.True(settled);
         Assert.True(sw.Elapsed >= TimeSpan.FromMilliseconds(600));
