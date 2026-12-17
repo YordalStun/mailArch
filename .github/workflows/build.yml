@@ -34,12 +34,17 @@ jobs:
       - name: Check the receiver builds for Cloudflare
         working-directory: receiver/cloudflare
         run: npx --yes wrangler@4 deploy --dry-run --outdir ${{ runner.temp }}/wrangler
+      - name: Install a browser for the page-cleaning check
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw"
+          npm install --no-save --no-audit --no-fund playwright@1
+          npx playwright install --with-deps chromium
       - name: Build
         run: dotnet build tests/MailArch.Tests -c Release
       - name: Test
         # Dovecot has to start as root to drop to its own users. Plain sudo (not -E) so root does
         # not inherit the runner's XDG_RUNTIME_DIR, which .NET refuses to use.
-        run: sudo env "PATH=$PATH" "DOTNET_ROOT=$DOTNET_ROOT" DOTNET_CLI_TELEMETRY_OPTOUT=1 MAILARCH_REQUIRE_DOVECOT=1 dotnet test tests/MailArch.Tests -c Release --no-build --logger "console;verbosity=normal"
+        run: sudo env "PATH=$PATH" "DOTNET_ROOT=$DOTNET_ROOT" "NODE_PATH=$RUNNER_TEMP/pw/node_modules" "PLAYWRIGHT_BROWSERS_PATH=$HOME/.cache/ms-playwright" DOTNET_CLI_TELEMETRY_OPTOUT=1 MAILARCH_REQUIRE_DOVECOT=1 MAILARCH_REQUIRE_BROWSER=1 dotnet test tests/MailArch.Tests -c Release --no-build --logger "console;verbosity=normal"
 
   build-windows:
     runs-on: windows-latest

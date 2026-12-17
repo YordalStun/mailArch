@@ -29,5 +29,6 @@
   <ItemGroup>
     <!-- Generated pictures (blurred shapes), for the lossless JPEG tests. -->
     <None Include="Assets\*.jpg" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="BrowserCheck\check.js" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
